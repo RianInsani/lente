@@ -398,7 +398,8 @@
   let view = savedView === 'chase' || (!savedView && style === 'starry') ? 'chase' : 'slope';
   let axo, painted, mode, width, height, halfWidth, focal, horizonY, slopeAnchor, sx, sz, sky, vignette;
   let mountainMinute, displayedMinute, night, twilight, worldTint;
-  let factsEnabled = storage('lente.starNotes') !== 'off', factIndex = -1, factOffset = -1;
+  let factsEnabled = storage('lente.starNotes') !== 'off';
+  let displayedFactCycle = -1;
   let factStartMinute = START_MINUTE;
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const starNoteTiers = {
@@ -939,9 +940,38 @@
       ]
     ]
   };
-  const noteGroups = Object.values(starNoteTiers);
-  // Rotate through tiers so even short descents can surface advanced notes.
-  const starFacts = noteGroups[0].flatMap((_, index) => noteGroups.map(group => group[index][0]));
+  const starFacts = Object.values(starNoteTiers).flatMap(notes => notes.map(([fact]) => fact));
+  const starNoteHistoryKey = 'lente.starNoteHistory';
+
+  function loadSeenStarNotes() {
+    try {
+      const history = JSON.parse(storage(starNoteHistoryKey) || '[]');
+      return new Set(Array.isArray(history) ? history.filter(fact => starFacts.includes(fact)) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  const seenStarNotes = loadSeenStarNotes();
+
+  function drawStarNote() {
+    let available = starFacts.filter(fact => !seenStarNotes.has(fact));
+    if (available.length === 0) {
+      const lastFact = Array.from(seenStarNotes).at(-1);
+      seenStarNotes.clear();
+      // Avoid a back-to-back repeat at the boundary between pools.
+      available = starFacts.length > 1 ? starFacts.filter(fact => fact !== lastFact) : starFacts;
+    }
+    const fact = available[Math.floor(Math.random() * available.length)];
+    seenStarNotes.add(fact);
+    storage(starNoteHistoryKey, JSON.stringify([...seenStarNotes]));
+    return fact;
+  }
+
+  function resetStarNoteTimer() {
+    factStartMinute = mountainMinute;
+    displayedFactCycle = -1;
+  }
 
   const noteSources = $('#star-note-sources');
   for (const [tier, notes] of Object.entries(starNoteTiers)) {
@@ -1051,7 +1081,7 @@
   }
 
   function setStyle(next) {
-    if (next !== style && state === 'running') factStartMinute = mountainMinute;
+    if (next !== style && state === 'running') resetStarNoteTimer();
     style = next;
     painted = next === 'starry';
     mode = MODES[next];
@@ -1065,7 +1095,7 @@
   }
 
   function setView(next) {
-    if (next !== view && state === 'running') factStartMinute = mountainMinute;
+    if (next !== view && state === 'running') resetStarNoteTimer();
     view = next;
     axo = view === 'slope';
     document.documentElement.dataset.view = next;
@@ -1088,13 +1118,14 @@
     skyNote.hidden = phase >= visibleSeconds;
     if (skyNote.hidden) return;
 
-    const index = (factOffset + Math.floor(elapsed / cycle)) % starFacts.length;
-    if (index !== factIndex) {
-      factIndex = index;
-      skyNote.textContent = starFacts[index];
-    }
     const fade = clamp(Math.min(phase, visibleSeconds - phase) / fadeSeconds, 0, 1);
-    skyNote.style.opacity = reduceMotion.matches ? 0.9 : 0.9 * smooth(fade);
+    const opacity = reduceMotion.matches ? 0.9 : 0.9 * smooth(fade);
+    const currentCycle = Math.floor(elapsed / cycle);
+    if (opacity > 0 && currentCycle !== displayedFactCycle) {
+      displayedFactCycle = currentCycle;
+      skyNote.textContent = drawStarNote();
+    }
+    skyNote.style.opacity = opacity;
   }
 
   function gradeMountain() {
@@ -2009,9 +2040,7 @@
     dist = px = vx = crashAge = 0;
     jumpHeight = jumpVelocity = 0;
     mountainMinute = START_MINUTE;
-    factStartMinute = mountainMinute;
-    factIndex = -1;
-    factOffset = (factOffset + 1) % starFacts.length;
+    resetStarNoteTimer();
     camZ = hgt(0, 0);
     props = []; trail = [];
     nextRow = -18; rowNumber = 0; nextMark = TRAIL_STEP;
@@ -2269,7 +2298,7 @@
   $('#continue').addEventListener('click', () => menu.close());
   $('#menu-close').addEventListener('click', () => menu.close());
   function setFactsEnabled(enabled) {
-    if (enabled && !factsEnabled) factStartMinute = mountainMinute;
+    if (enabled && !factsEnabled) resetStarNoteTimer();
     factsEnabled = enabled;
     factsToggle.checked = enabled;
     storage('lente.starNotes', enabled ? 'on' : 'off');
