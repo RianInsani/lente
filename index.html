@@ -1574,7 +1574,10 @@
     }
   }
 
-  function makeSkier() {
+  function makeSkier(partner = false, wave = 0) {
+    const coat = partner ? [191, 50, 88] : JACKET;
+    const trim = partner ? [239, 110, 98] : YOKE;
+    const helmet = partner ? [255, 228, 178] : HELMET;
     const model = mesh();
     for (const side of [-1, 1]) {
       const x = side * 0.23;
@@ -1589,27 +1592,32 @@
       pipe(model, knee, [side * 0.157, -0.29, 0.79], 0.123, 0.149, 8, PANTS);
       box(model, [x, knee[1] + 0.087, knee[2]], [0.147,0.07,0.16], BOOT, -0.22);
       const shoulder = [side * 0.32, 0.095, 1.30];
-      const elbow = [side * 0.40, -0.053, 1.04];
-      const hand = [side * 0.43, 0.22, 0.93];
-      pipe(model, shoulder, elbow, 0.127, 0.113, 7, YOKE);
-      pipe(model, elbow, hand, 0.112, 0.083, 7, JACKET);
+      const lift = side < 0 ? wave : 0;
+      const elbow = [side * (0.40 + 0.2 * lift), -0.053, 1.04 + 0.3 * lift];
+      const hand = [side * (0.43 + 0.28 * lift), 0.22 - 0.18 * lift, 0.93 + 0.79 * lift];
+      pipe(model, shoulder, elbow, 0.127, 0.113, 7, trim);
+      pipe(model, elbow, hand, 0.112, 0.083, 7, coat);
       box(model, hand, [0.157,0.168,0.147], INK);
-      const poleTip = [side * 0.54, hand[1] - 0.90, 0.14];
+      const poleTip = [side * 0.54, hand[1] - 0.90, 0.14 + 0.79 * lift];
       pipe(model, hand, poleTip, 0.018, 0.013, 4, [146,158,161]);
       box(model, poleTip, [0.110,0.110,0.022], INK);
     }
     const waist = prism(model, [0,-0.27,0.73], 0.275, 0.25, 0.19, 8, -0.12, PANTS);
-    const shoulders = prism(model, waist, 0.27, 0.325, 0.49, 8, -0.58, JACKET);
-    sphere(model, [0,shoulders[1] - 0.025,shoulders[2]], [0.36,0.16,0.133], YOKE);
+    const shoulders = prism(model, waist, 0.27, 0.325, 0.49, 8, -0.58, coat);
+    sphere(model, [0,shoulders[1] - 0.025,shoulders[2]], [0.36,0.16,0.133], trim);
     prism(model, [0,0.035,1.319], 0.175, 0.157, 0.16, 8, -0.23, INK);
     // A pack and reflective tab read from the chase camera; a high collar covers the face.
-    box(model, [0,-0.303,1.15], [0.382,0.20,0.42], [58,82,87], 0.30);
+    box(model, [0,-0.303,1.15], [0.382,0.20,0.42], partner ? [124, 38, 66] : [58,82,87], 0.30);
     box(model, [0,-0.412,1.182], [0.25,0.029,0.063], TRIM, 0.30);
     sphere(model, [0,0.123,1.52], [0.145,0.15,0.147], INK);
     box(model, [0,0.205,1.525], [0.313,0.11,0.076], INK);
     box(model, [0,0.267,1.539], [0.279,0.067,0.093], INK);
     box(model, [0,0.306,1.539], [0.251,0.022,0.065], [93,178,198]);
-    sphere(model, [0,0.109,1.599], [0.164,0.164,0.153], HELMET, true);
+    sphere(model, [0,0.109,1.599], [0.164,0.164,0.153], helmet, true);
+    if (partner) {
+      pipe(model, [0, -0.03, 1.57], [0.11, -0.44, 1.38], 0.08, 0.047, 6, [77, 40, 44]);
+      pipe(model, [0, 0.05, 1.35], [0, 0.05, 1.44], 0.22, 0.19, 8, TRIM);
+    }
     box(model, [0,0.216,1.658], [0.086,0.106,0.059], INK);
     box(model, [0,0.274,1.658], [0.060,0.015,0.037], TRIM);
     return model;
@@ -1654,6 +1662,127 @@
   }
 
   const skier = makeSkier();
+  const partnerSkier = makeSkier(true);
+  const greetingPose = makeSkier(true, 1);
+  // She follows her own line. Only her steering reads the player's position.
+  let companion;
+
+  function resetCompanion() {
+    companion = {
+      x: 3.6, y: 1.8, speed: 11.8, lateral: 0, target: 3.6, side: 1,
+      time: 0, endY: 0, nextChange: 4.5, alongside: false,
+      phase: 0, reach: 1.2, wave: 0, tracks: [], screen: [0, 0, 0]
+    };
+  }
+
+  function planCompanionLine(c) {
+    const row = props.find(p => p.solid && p.y > c.y + 0.2);
+    // Insert a free turn on long open stretches. Commit to one gap per row.
+    const open = !row || row.y - c.y > 20;
+    const end = open ? c.y + 10 : row.y;
+    const obstacles = open ? [] : props.filter(p => p.solid && p.y === end);
+    const span = end - c.y;
+    const playerX = clamp(px + vx * Math.min(0.45, span / c.speed), -LANE, LANE);
+    const preferred = playerX + c.side * (4.4 + c.reach * Math.sin(c.phase));
+    const playerScreen = project(px, dist, hgt(px, dist));
+    const point = c.screen;
+    let best = Infinity;
+    for (let x = -LANE; x <= LANE; x += 0.25) {
+      if (obstacles.some(p => Math.abs(x - p.x) < p.r + 0.8)) continue;
+      const dx = x - c.x;
+      const angle = Math.abs(dx) / span;
+      let cost = Math.abs(x - preferred) + Math.abs(dx) * 0.3;
+      cost += 80 * Math.max(0, angle - 0.43);
+      project(x, c.y, hgt(x, c.y), point);
+      const scale = axo ? sx : focal / Math.max(NEAR, point[2]);
+      const margin = Math.min(point[0], width - point[0]) / scale;
+      cost += 9 * Math.max(0, 2 - margin);
+      cost += 7 * Math.max(0, 3 - Math.abs(x - playerX));
+      cost += 5 * Math.max(0, 2 - Math.abs(point[0] - playerScreen[0]) / scale);
+      if (cost < best) {
+        best = cost;
+        c.target = x;
+      }
+    }
+    if (Math.abs(c.target - playerX) > 2) c.side = Math.sign(c.target - playerX);
+    c.fromX = c.x;
+    c.fromY = c.y;
+    c.endY = end;
+  }
+
+  function updateCompanion(dt) {
+    const c = companion;
+    c.time += dt;
+    if (c.time >= c.nextChange) {
+      c.alongside = !c.alongside;
+      c.nextChange = c.time + (c.alongside ? 4 : 6) + Math.random() * 3;
+      c.reach = 1.1 + Math.random() * 1.2;
+    }
+    const lead = c.y - dist;
+    // Give way early if a turn is closing the gap while skiing abreast.
+    const projectedGap = c.x + c.lateral * 0.38 - clamp(px + vx * 0.38, -LANE, LANE);
+    if (c.alongside && (Math.abs(projectedGap) < 2.6 || Math.abs(c.x - px) < 2.2)) {
+      c.alongside = false;
+      c.nextChange = c.time + 4;
+    }
+    const desired = c.alongside ? 0.35 : 5.8 + Math.sin(c.phase * 0.5);
+    const cruise = lerp(11, 22, clamp(c.y / 900, 0, 1));
+    const pace = cruise + clamp((desired - lead) * 1.05, -3, 3);
+    c.speed += clamp((pace - c.speed) * 3, -4, 4) * dt;
+    c.y += c.speed * dt;
+    c.phase += dt * (c.alongside ? 1.8 : 1.4);
+    if (c.y >= c.endY) planCompanionLine(c);
+    const t = (c.y - c.fromY) / (c.endY - c.fromY);
+    const previousX = c.x;
+    c.x = lerp(c.fromX, c.target, smooth(t));
+    c.lateral = (c.x - previousX) / dt;
+    if (!c.tracks.length || c.y - c.tracks[c.tracks.length - 1].y >= 0.65) {
+      c.tracks.push({ x: c.x, y: c.y });
+      if (c.tracks.length > 34) c.tracks.shift();
+    }
+    const greeting = clamp((c.time - 0.3) / 1.65, 0, 1);
+    c.wave = Math.sin(Math.PI * greeting) ** 2 * (0.9 + 0.1 * Math.cos(4 * Math.PI * greeting));
+  }
+
+  function drawCompanion() {
+    const c = companion;
+    const z = surfaceHeight(c.x, c.y);
+    const yaw = -Math.atan2(c.lateral, c.speed);
+    const lean = clamp(c.lateral / 9, -1, 1) * 0.16;
+    const [x, y, depth] = project(c.x, c.y, z, c.screen);
+    const scale = axo ? sx : focal / Math.max(NEAR, depth);
+    if (x < -2 * scale || x > width + 2 * scale) return;
+
+    // Lay down the second set of tracks beneath both skiers and all hazards.
+    ctx.save();
+    ctx.strokeStyle = painted ? 'rgba(48,67,125,.28)' : 'rgba(69,101,130,.24)';
+    ctx.lineWidth = Math.max(0.8, scale * 0.078);
+    for (const side of [-0.23, 0.23]) {
+      ctx.beginPath();
+      for (const mark of c.tracks) {
+        if (mark.y < (axo ? dist - 12 : eyeY + 2)) continue;
+        const [u, v] = project(mark.x + side, mark.y, surfaceHeight(mark.x + side, mark.y));
+        ctx.lineTo(u, v);
+      }
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(40,46,91,.24)';
+    ctx.beginPath();
+    ctx.ellipse(x, y, scale * 0.53, scale * 0.17, yaw * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // The player's silhouette and the downhill obstacles have drawing priority.
+    if (painted) {
+      drawPaintedSkier(z, yaw, lean, c);
+    } else {
+      usedPoints = 0;
+      drawModel(partnerSkier, c.x, c.y, z, 1, 1, yaw, lean);
+      flush(false);
+    }
+  }
+
+
   const pines = Array.from({ length: 4 }, (_, i) => makePine(i));
   const rocks = Array.from({ length: 4 }, (_, i) => makeRock(i));
 
@@ -1730,16 +1859,19 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawPaintedSkier(z, yaw, lean) {
-    const [,, depth] = project(px, dist, z);
+  function drawPaintedSkier(z, yaw, lean, partner = null) {
+    const xBase = partner ? partner.x : px;
+    const yBase = partner ? partner.y : dist;
+    const jump = partner ? 0 : jumpHeight;
+    const [,, depth] = project(xBase, yBase, z);
     const scale = axo ? sx : focal / Math.max(NEAR, depth);
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const joint = (x, y, zOffset) => {
       const u = x + lean * zOffset;
-      const worldX = px + c * u - s * y, worldY = dist + s * u + c * y;
+      const worldX = xBase + c * u - s * y, worldY = yBase + s * u + c * y;
       const base = zOffset < 0.40 ? lerp(surfaceHeight(worldX, worldY), z, smooth(zOffset / 0.4)) : z;
-      const tuck = Math.max(0, zOffset - 0.25) * smooth(clamp(jumpHeight, 0, 1)) * 0.13;
-      return project(worldX, worldY, base + zOffset + jumpHeight - tuck);
+      const tuck = Math.max(0, zOffset - 0.25) * smooth(clamp(jump, 0, 1)) * 0.13;
+      return project(worldX, worldY, base + zOffset + jump - tuck);
     };
     const stroke = (from, to, size, tone) => {
       ctx.strokeStyle = tone; ctx.lineWidth = Math.max(0.8, size * scale);
@@ -1800,27 +1932,32 @@
       stroke(joint(x, -0.12, 0.13), joint(x, 0.15, 0.19), 0.20, '#253b63');
       const buckle = axo ? 0.16 : -0.15;
       stroke(joint(x - 0.077, buckle, 0.19), joint(x + 0.077, buckle, 0.19), 0.033, '#cfc8b5');
-      const hand = joint(side * 0.43, 0.22, 0.93);
-      const pole = joint(side * 0.54, -0.84, 0.12);
+      const lift = partner && side < 0 ? partner.wave : 0;
+      const hand = joint(side * (0.43 + 0.28 * lift), 0.22 - 0.18 * lift, 0.93 + 0.79 * lift);
+      const pole = joint(side * 0.54, -0.84, 0.12 + 0.79 * lift);
       stroke(hand, pole, 0.027, '#777267');
       dot(pole, 0.059, 0.029, '#464238');
-      const elbow = joint(side * 0.40, -0.07, 1.05);
-      wool(joint(side * 0.32, 0.08, 1.34), elbow, 0.25, 0.22, '#846739', '#ba934e', '#e0c788', 76 + side);
-      wool(elbow, hand, 0.22, 0.16, '#9a743d', '#c59a50', '#eace84', 92 + side);
+      const elbow = joint(side * (0.40 + 0.2 * lift), -0.07, 1.05 + 0.3 * lift);
+      wool(joint(side * 0.32, 0.08, 1.34), elbow, 0.25, 0.22, partner ? '#952e50' : '#846739', partner ? '#d94d66' : '#ba934e', partner ? '#ffb89a' : '#e0c788', 76 + side);
+      wool(elbow, hand, 0.22, 0.16, partner ? '#94254a' : '#9a743d', partner ? '#d2566c' : '#c59a50', partner ? '#ffb8a0' : '#eace84', 92 + side);
       dot(hand, 0.094, 0.084, '#344971');
     }
     const shoulders = joint(0, 0.10, 1.33), waist = joint(0, -0.14, 0.87);
     stroke(joint(0, -0.15, 0.86), joint(0, -0.10, 1.03), 0.46, '#344b6f');
-    wool(shoulders, waist, 0.73, 0.49, '#a37d42', '#d5a952', '#f2d189', 187);
+    wool(shoulders, waist, 0.73, 0.49, partner ? '#a83056' : '#a37d42', partner ? '#ed6474' : '#d5a952', partner ? '#ffd0a6' : '#f2d189', 187);
     stroke(joint(-0.20, 0.08, 1.34), joint(0.18, 0.095, 1.33), 0.055, '#dfbd77');
     stroke(joint(0, 0.115, 1.29), joint(0, 0.095, 1.55), 0.26, '#3c4d59');
-    wool(joint(0, 0.13, 1.72), joint(0, 0.11, 1.43), 0.22, 0.31, '#252f4a', '#506379', '#87948b', 245);
+    wool(joint(0, 0.13, 1.72), joint(0, 0.11, 1.43), 0.22, 0.31, partner ? '#b47259' : '#252f4a', partner ? '#ffe3b3' : '#506379', partner ? '#fff5de' : '#87948b', 245);
+    if (partner) {
+      stroke(joint(-0.16, 0.05, 1.4), joint(0.16, 0.05, 1.4), 0.10, '#ffe1a1');
+      wool(joint(0, -0.03, 1.57), joint(0.11, -0.44, 1.38), 0.16, 0.09, '#40213b', '#64324a', '#ad655e', 243);
+    }
     if (axo) {
       stroke(joint(-0.12, 0.27, 1.54), joint(0.12, 0.27, 1.54), 0.096, '#242521');
       stroke(joint(-0.095, 0.281, 1.55), joint(0.095, 0.281, 1.55), 0.055, '#d5d5bf');
       dot(joint(0, 0.26, 1.66), 0.047, 0.044, '#eeead6');
     } else {
-      wool(joint(0, -0.28, 1.31), joint(0, -0.28, 1.02), 0.39, 0.30, '#2b465e', '#416683', '#8da3aa', 267);
+      wool(joint(0, -0.28, 1.31), joint(0, -0.28, 1.02), 0.39, 0.30, partner ? '#642648' : '#2b465e', partner ? '#923958' : '#416683', partner ? '#ee9686' : '#8da3aa', 267);
       stroke(joint(-0.10, -0.29, 1.21), joint(0.085, -0.29, 1.205), 0.038, '#d4bd81');
     }
     ctx.restore();
@@ -1877,13 +2014,22 @@
     const start = usedPoints;
     const player = model === skier;
     const tuck = player ? smooth(clamp(jumpHeight, 0, 1)) * 0.13 : 0;
-    for (const [vx, vy, vz] of model.vertices) {
+    const partner = model === partnerSkier;
+    const waving = partner && companion.wave > 0;
+    for (let i = 0; i < model.vertices.length; i++) {
+      let [vx, vy, vz] = model.vertices[i];
+      if (waving) {
+        const raised = greetingPose.vertices[i];
+        vx = lerp(vx, raised[0], companion.wave);
+        vy = lerp(vy, raised[1], companion.wave);
+        vz = lerp(vz, raised[2], companion.wave);
+      }
       const u = vx * radius * cosR + vz * tall * sinR;
       const v = vy * radius;
       const target = modelScreen[usedPoints] ?? (modelScreen[usedPoints] = [0,0,0]);
       usedPoints++;
       const worldX = x + u * cosY - v * sinY, worldY = y + u * sinY + v * cosY;
-      const base = player && vz < 0.4 ? lerp(surfaceHeight(worldX, worldY), z, smooth(vz / 0.4)) : z;
+      const base = (player || partner) && vz < 0.4 ? lerp(surfaceHeight(worldX, worldY), z, smooth(vz / 0.4)) : z;
       const lift = player ? jumpHeight - Math.max(0, vz - 0.25) * tuck : 0;
       project(worldX, worldY, base + vz * tall * cosR - vx * radius * sinR + lift, target);
     }
@@ -2004,6 +2150,7 @@
       ctx.fill();
     }
     if (!painted) drawTrail();
+    drawCompanion();
 
     const turn = clamp(vx / 9.5, -1, 1);
     const yaw = state === 'crashed' ? 1.5 * smooth(clamp(crashAge / 0.7, 0, 1)) : 0;
@@ -2043,6 +2190,7 @@
     resetStarNoteTimer();
     camZ = hgt(0, 0);
     props = []; trail = [];
+    resetCompanion();
     nextRow = -18; rowNumber = 0; nextMark = TRAIL_STEP;
     recordTrail(0, 0);
     ending.hidden = true;
@@ -2109,6 +2257,7 @@
       nextMark += TRAIL_STEP;
     }
     if (spawnLimit() >= nextRow) populate();
+    updateCompanion(dt);
     const metres = Math.floor(dist);
     if (distanceLabel.textContent !== String(metres)) distanceLabel.textContent = metres;
     for (const p of props) {
