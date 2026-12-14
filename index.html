@@ -536,7 +536,7 @@
   MODES.facets.colors = snowColors(MODES.facets);
 
   const paintingSky = document.createElement('canvas');
-  let paintingLight;
+  let paintingLight, paintingSkyHeight;
   const painting = $('#starry-painting');
   painting.addEventListener('load', () => {
     if (painted) composePaintingSky();
@@ -553,9 +553,14 @@
     width = window.innerWidth;
     height = window.innerHeight;
     halfWidth = width / 2;
-    // One backing pixel per CSS pixel limits the cost of full-screen compositing.
-    canvas.width = width;
-    canvas.height = height;
+    // Keep camera and input in CSS pixels. Limit the mobile backing buffer independently.
+    const pixelRatio = portraitTouch.matches
+      ? Math.max(1, Math.min(window.devicePixelRatio || 1, painted ? 1.25 : 1.5,
+        Math.sqrt(750_000 / (width * height))))
+      : 1;
+    canvas.width = Math.round(width * pixelRatio);
+    canvas.height = Math.round(height * pixelRatio);
+    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.lineWidth = 1;
     ctx.lineJoin = 'bevel';
     focal = height / 2 / Math.tan(56 * Math.PI / 360);
@@ -666,9 +671,11 @@
   function composePaintingSky() {
     if (!painting.naturalWidth || !width) return;
     const horizon = Math.round(height * (portraitTouch.matches ? 0.62 : 0.69));
-    paintingSky.width = width;
-    paintingSky.height = horizon;
+    paintingSkyHeight = horizon;
+    paintingSky.width = canvas.width;
+    paintingSky.height = Math.max(1, Math.round(horizon * canvas.height / height));
     const g = paintingSky.getContext('2d');
+    g.setTransform(paintingSky.width / width, 0, 0, paintingSky.height / horizon, 0, 0);
     const w = painting.naturalWidth, h = painting.naturalHeight;
     const fit = Math.max(width / w, horizon / h);
     const visibleWidth = width / fit, visibleHeight = horizon / fit;
@@ -688,7 +695,7 @@
     const sunset = smooth(clamp((hour - 15.9) / 3, 0, 1)) * (1 - smooth(clamp((hour - 19) / 2, 0, 1)));
     const sunrise = 0.75 * twilight * Number(hour < 12);
     const warm = Math.max(sunset, sunrise);
-    paintingLight = ctx.createLinearGradient(0, 0, 0, paintingSky.height);
+    paintingLight = ctx.createLinearGradient(0, 0, 0, paintingSkyHeight);
     paintingLight.addColorStop(0, `rgba(13,21,64,${0.07 + night * 0.26})`);
     paintingLight.addColorStop(0.52, `rgba(77,83,166,${0.05 + night * 0.16})`);
     paintingLight.addColorStop(0.88, `rgba(251,166,102,${warm * 0.48})`);
@@ -699,9 +706,9 @@
     if (axo) return;
     if (painted) {
       if (painting.naturalWidth && paintingLight) {
-        ctx.drawImage(paintingSky, 0, 0);
+        ctx.drawImage(paintingSky, 0, 0, width, paintingSkyHeight);
         ctx.fillStyle = paintingLight;
-        ctx.fillRect(0, 0, width, paintingSky.height);
+        ctx.fillRect(0, 0, width, paintingSkyHeight);
       }
       return;
     }
