@@ -345,7 +345,7 @@
   let style = savedStyle === 'starry' || savedStyle === 'charcoal' || firstMobile ? 'starry' : 'facets';
   const savedView = storage('lente.view');
   let view = savedView === 'chase' || (!savedView && style === 'starry') ? 'chase' : 'slope';
-  let axo, painted, mode, width, height, halfWidth, focal, focalY, horizonY, slopeAnchor, sx, sz, sky, vignette;
+  let axo, painted, mode, width, height, halfWidth, focal, horizonY, slopeAnchor, sx, sz, sky, vignette;
   let mountainMinute, displayedMinute, night, twilight, worldTint;
   let factsEnabled = storage('lente.starNotes') !== 'off', factIndex = -1, factOffset = -1;
   let factStartMinute = START_MINUTE;
@@ -515,7 +515,7 @@
   let state, dist, px, vx, camZ, crashAge, nextRow, rowNumber, nextMark;
   let jumpHeight = 0, jumpVelocity = 0;
   let props, trail;
-  let eyeY, eyeZ, originY, originZ;
+  let eyeX, eyeY, eyeZ, originY, originZ;
   let dirty = true;
   const keys = new Set();
   const pointers = new Map();
@@ -565,13 +565,12 @@
     ctx.lineJoin = 'bevel';
     focal = height / 2 / Math.tan(56 * Math.PI / 360);
     if (width / height < 1.6) focal = Math.min(focal, halfWidth * 15 / 14);
-    // Open the vertical framing without narrowing the playable lane on phones.
     const portrait = portraitTouch.matches;
     chaseBack = portrait ? 9.5 : 15;
     chaseRise = portrait ? 6.1 : 6.6;
     [, forwardY, forwardZ] = portrait ? normalize(0, 37, -8) : normalize(0, 41, -9);
-    focalY = portrait ? focal * 1.75 : focal;
-    if (portrait) focal *= 0.65;
+    // Use the same perspective scale on both axes. Keep the horizontal view wide enough to steer.
+    if (portrait) focal = width * 0.72;
     horizonY = height * (portrait ? 0.51 : 0.50);
     slopeAnchor = height * (portraitTouch.matches ? 0.10 : 0.06);
     const scale = Math.min(1, width / 900, height / 630);
@@ -736,8 +735,8 @@
       const dy = y - eyeY, dz = z - eyeZ;
       const depth = dy * forwardY + dz * forwardZ;
       const scale = focal / Math.max(NEAR, depth);
-      out[0] = halfWidth + x * scale;
-      out[1] = horizonY - (dz * forwardY - dy * forwardZ) * focalY / Math.max(NEAR, depth);
+      out[0] = halfWidth + (x - eyeX) * scale;
+      out[1] = horizonY - (dz * forwardY - dy * forwardZ) * scale;
       out[2] = depth;
     }
     return out;
@@ -1246,11 +1245,10 @@
 
   function drawPaintedSkier(z, yaw, lean) {
     const [,, depth] = project(px, dist, z);
-    const closePortrait = !axo && portraitTouch.matches;
-    const scale = axo ? sx : focal / Math.max(NEAR, depth) * (closePortrait ? 1.28 : 1);
+    const scale = axo ? sx : focal / Math.max(NEAR, depth);
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const joint = (x, y, zOffset) => {
-      const u = x * (closePortrait ? 1 + 0.22 * smooth(clamp((zOffset - 0.2) / 0.8, 0, 1)) : 1) + lean * zOffset;
+      const u = x + lean * zOffset;
       const worldX = px + c * u - s * y, worldY = dist + s * u + c * y;
       const base = zOffset < 0.40 ? lerp(surfaceHeight(worldX, worldY), z, smooth(zOffset / 0.4)) : z;
       const tuck = Math.max(0, zOffset - 0.25) * smooth(clamp(jumpHeight, 0, 1)) * 0.13;
@@ -1391,11 +1389,9 @@
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosR = Math.cos(roll), sinR = Math.sin(roll);
     const start = usedPoints;
     const player = model === skier;
-    const closePortrait = player && !axo && portraitTouch.matches;
     const tuck = player ? smooth(clamp(jumpHeight, 0, 1)) * 0.13 : 0;
     for (const [vx, vy, vz] of model.vertices) {
-      const widen = closePortrait ? 1 + 0.24 * smooth(clamp((vz - 0.2) / 0.8, 0, 1)) : 1;
-      const u = vx * radius * cosR * widen + vz * tall * sinR;
+      const u = vx * radius * cosR + vz * tall * sinR;
       const v = vy * radius;
       const target = modelScreen[usedPoints] ?? (modelScreen[usedPoints] = [0,0,0]);
       usedPoints++;
@@ -1468,7 +1464,7 @@
     let blockedAt = prop.base - 0.26;
     for (let i = 1; i < count; i++) {
       const t = i / count;
-      const z = surfaceHeight(prop.x * t, eyeY + range * t);
+      const z = surfaceHeight(lerp(eyeX, prop.x, t), eyeY + range * t);
       blockedAt = Math.max(blockedAt, eyeZ + (z - eyeZ) / t);
     }
     if (blockedAt <= prop.base + 0.08) return Infinity;
@@ -1480,6 +1476,8 @@
     updateSkyNote();
     originY = dist - 4;
     originZ = hgt(0, dist) + GRADE * dist;
+    // Follow lateral movement so the skier stays visible across the full lane.
+    eyeX = !axo && portraitTouch.matches ? px * 0.7 : 0;
     eyeY = dist - chaseBack;
     eyeZ = camZ + chaseRise;
     ctx.fillStyle = sky;
