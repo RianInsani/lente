@@ -140,7 +140,8 @@
       --edge-inline: max(14px, env(safe-area-inset-left), env(safe-area-inset-right));
     }
     .hud { inset: var(--edge-top) var(--edge-inline) auto; }
-    .meter { gap: 4px; }
+    .meter { gap: 5px; }
+    .meter span { letter-spacing: 0.12em; }
     .meter strong { font-size: 1.32rem; }
     .mountain-time { top: 0; }
     .mountain-time strong { font: 500 1rem/1.2 system-ui, sans-serif; }
@@ -150,9 +151,12 @@
     .pill button { min-width: 44px; min-height: 44px; padding: 0 11px; }
     .sound input { width: 54px; height: 44px; }
     #menu-toggle { letter-spacing: 0.09em; }
+    #menu { padding: 16px 18px; }
+    .setting-row { min-height: 54px; }
+    .segments span { font-size: 0.8rem; }
     :root .title, :root[data-view] .title, :root[data-style][data-view] .title {
       inset: auto 0 0;
-      padding: 58px var(--edge-inline) calc(var(--edge-bottom) + 79px);
+      padding: 42px var(--edge-inline) calc(var(--edge-bottom) + 73px);
       background: linear-gradient(transparent, #101d33ec 60%);
     }
     :root[data-view] h1 { font-size: clamp(4rem, 17vw, 7.3rem); }
@@ -536,7 +540,7 @@
   MODES.facets.colors = snowColors(MODES.facets);
 
   const paintingSky = document.createElement('canvas');
-  let paintingLight;
+  let paintingLight, paintingSkyHeight;
   const painting = $('#starry-painting');
   painting.addEventListener('load', () => {
     if (painted) composePaintingSky();
@@ -550,28 +554,32 @@
   const pigment = bakeSnowPigment();
 
   function resize() {
-    width = window.innerWidth;
-    height = window.innerHeight;
+    width = canvas.clientWidth || window.innerWidth;
+    height = canvas.clientHeight || window.innerHeight;
     halfWidth = width / 2;
-    // One backing pixel per CSS pixel limits the cost of full-screen compositing.
-    canvas.width = width;
-    canvas.height = height;
+    const portrait = portraitTouch.matches;
+    // Keep projections and pointer coordinates in CSS pixels on high-density screens.
+    const pixelRatio = portrait
+      ? Math.min(window.devicePixelRatio || 1, painted ? 2 : 3, Math.sqrt(2_500_000 / (width * height)))
+      : 1;
+    canvas.width = Math.max(1, Math.round(width * pixelRatio));
+    canvas.height = Math.max(1, Math.round(height * pixelRatio));
+    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     ctx.lineWidth = 1;
     ctx.lineJoin = 'bevel';
     focal = height / 2 / Math.tan(56 * Math.PI / 360);
     if (width / height < 1.6) focal = Math.min(focal, halfWidth * 15 / 14);
-    // Open the vertical framing without narrowing the playable lane on phones.
-    const portrait = portraitTouch.matches;
     chaseBack = portrait ? 9.5 : 15;
     chaseRise = portrait ? 6.1 : 6.6;
     [, forwardY, forwardZ] = portrait ? normalize(0, 37, -8) : normalize(0, 41, -9);
-    focalY = portrait ? focal * 1.75 : focal;
-    if (portrait) focal *= 0.65;
+    // Use a wider portrait projection without stretching trees and the skier vertically.
+    if (portrait) focal = width * 0.64;
+    focalY = portrait ? focal * 1.35 : focal;
     horizonY = height * (portrait ? 0.51 : 0.50);
-    slopeAnchor = height * (portraitTouch.matches ? 0.10 : 0.06);
-    const scale = Math.min(1, width / 900, height / 630);
+    slopeAnchor = height * (portrait ? 0.10 : 0.06);
+    const scale = Math.min(1, width / (portrait ? 720 : 900), height / 630);
     sx = SX * scale;
-    sz = SZ * scale * (portraitTouch.matches ? 1.32 : 1);
+    sz = SZ * scale;
     displayedMinute = undefined;
     const edge = Math.hypot(halfWidth, height / 2);
     vignette = ctx.createRadialGradient(halfWidth, height * 0.47, edge * 0.22, halfWidth, height * 0.47, edge);
@@ -579,8 +587,10 @@
     vignette.addColorStop(1, mode.edge);
     if (painted) {
       composePaintingSky();
-      // The textured snow is rasterized on the CPU. Keep its mobile buffer smaller.
-      const scale = Math.min(portrait ? 0.50 : 0.64, 780 / width, 560 / height);
+      // The textured snow is rasterized on the CPU. Budget it separately from the canvas.
+      const scale = portrait
+        ? Math.min(0.78, Math.sqrt(220_000 / (width * height)))
+        : Math.min(0.64, 780 / width, 560 / height);
       paperSnow.width = Math.max(1, Math.round(width * scale));
       paperSnow.height = Math.max(1, Math.round(height * scale));
       paperScaleX = paperSnow.width / width;
@@ -666,9 +676,12 @@
   function composePaintingSky() {
     if (!painting.naturalWidth || !width) return;
     const horizon = Math.round(height * (portraitTouch.matches ? 0.62 : 0.69));
-    paintingSky.width = width;
-    paintingSky.height = horizon;
+    paintingSkyHeight = horizon;
+    paintingSky.width = canvas.width;
+    paintingSky.height = Math.max(1, Math.round(horizon * canvas.height / height));
     const g = paintingSky.getContext('2d');
+    g.setTransform(paintingSky.width / width, 0, 0, paintingSky.height / horizon, 0, 0);
+    g.imageSmoothingQuality = 'high';
     const w = painting.naturalWidth, h = painting.naturalHeight;
     const fit = Math.max(width / w, horizon / h);
     const visibleWidth = width / fit, visibleHeight = horizon / fit;
@@ -688,7 +701,7 @@
     const sunset = smooth(clamp((hour - 15.9) / 3, 0, 1)) * (1 - smooth(clamp((hour - 19) / 2, 0, 1)));
     const sunrise = 0.75 * twilight * Number(hour < 12);
     const warm = Math.max(sunset, sunrise);
-    paintingLight = ctx.createLinearGradient(0, 0, 0, paintingSky.height);
+    paintingLight = ctx.createLinearGradient(0, 0, 0, paintingSkyHeight);
     paintingLight.addColorStop(0, `rgba(13,21,64,${0.07 + night * 0.26})`);
     paintingLight.addColorStop(0.52, `rgba(77,83,166,${0.05 + night * 0.16})`);
     paintingLight.addColorStop(0.88, `rgba(251,166,102,${warm * 0.48})`);
@@ -699,9 +712,9 @@
     if (axo) return;
     if (painted) {
       if (painting.naturalWidth && paintingLight) {
-        ctx.drawImage(paintingSky, 0, 0);
+        ctx.drawImage(paintingSky, 0, 0, width, paintingSkyHeight);
         ctx.fillStyle = paintingLight;
-        ctx.fillRect(0, 0, width, paintingSky.height);
+        ctx.fillRect(0, 0, width, paintingSkyHeight);
       }
       return;
     }
@@ -1239,11 +1252,10 @@
 
   function drawPaintedSkier(z, yaw, lean) {
     const [,, depth] = project(px, dist, z);
-    const closePortrait = !axo && portraitTouch.matches;
-    const scale = axo ? sx : focal / Math.max(NEAR, depth) * (closePortrait ? 1.28 : 1);
+    const scale = axo ? sx : focal / Math.max(NEAR, depth);
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const joint = (x, y, zOffset) => {
-      const u = x * (closePortrait ? 1 + 0.22 * smooth(clamp((zOffset - 0.2) / 0.8, 0, 1)) : 1) + lean * zOffset;
+      const u = x + lean * zOffset;
       const worldX = px + c * u - s * y, worldY = dist + s * u + c * y;
       const base = zOffset < 0.40 ? lerp(surfaceHeight(worldX, worldY), z, smooth(zOffset / 0.4)) : z;
       const tuck = Math.max(0, zOffset - 0.25) * smooth(clamp(jumpHeight, 0, 1)) * 0.13;
@@ -1384,11 +1396,9 @@
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosR = Math.cos(roll), sinR = Math.sin(roll);
     const start = usedPoints;
     const player = model === skier;
-    const closePortrait = player && !axo && portraitTouch.matches;
     const tuck = player ? smooth(clamp(jumpHeight, 0, 1)) * 0.13 : 0;
     for (const [vx, vy, vz] of model.vertices) {
-      const widen = closePortrait ? 1 + 0.24 * smooth(clamp((vz - 0.2) / 0.8, 0, 1)) : 1;
-      const u = vx * radius * cosR * widen + vz * tall * sinR;
+      const u = vx * radius * cosR + vz * tall * sinR;
       const v = vy * radius;
       const target = modelScreen[usedPoints] ?? (modelScreen[usedPoints] = [0,0,0]);
       usedPoints++;
