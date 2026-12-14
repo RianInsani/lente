@@ -1,0 +1,9 @@
+{
+  "name": "Lente",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {"Lente": {"$path": "src/shared"}},
+    "ServerScriptService": {"LenteServer": {"$path": "src/server"}},
+    "StarterPlayer": {"StarterPlayerScripts": {"LenteClient": {"$path": "src/client"}}}
+  }
+}
