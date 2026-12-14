@@ -241,6 +241,12 @@
         <label><input type="radio" name="track" value="debussy"><span>Clair de lune</span></label>
       </div>
     </div>
+    <div class="setting-row"><span id="quality-label">Graphics</span>
+      <div class="segments" role="radiogroup" aria-labelledby="quality-label">
+        <label><input type="radio" name="quality" value="standard"><span>Standard</span></label>
+        <label><input type="radio" name="quality" value="qhd"><span>1440p · 120 Hz</span></label>
+      </div>
+    </div>
     <label class="setting-row switch">
       Star notes
       <span class="switch-control"><input type="checkbox" role="switch" id="facts-toggle"><span class="switch-track"></span></span>
@@ -549,15 +555,20 @@
   const PIGMENT_SIZE = 512, PIGMENT_SCALE = PIGMENT_SIZE / 33;
   const pigment = bakeSnowPigment();
 
+  let highQuality = storage('lente.quality') === 'qhd';
+
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
     halfWidth = width / 2;
     // Keep camera and input in CSS pixels. Limit the mobile backing buffer independently.
-    const pixelRatio = portraitTouch.matches
+    const standardRatio = portraitTouch.matches
       ? Math.max(1, Math.min(window.devicePixelRatio || 1, painted ? 1.25 : 1.5,
         Math.sqrt(750_000 / (width * height))))
       : 1;
+    const pixelRatio = highQuality
+      ? Math.min(2560 / Math.max(width, height), 1440 / Math.min(width, height))
+      : standardRatio;
     canvas.width = Math.round(width * pixelRatio);
     canvas.height = Math.round(height * pixelRatio);
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
@@ -1800,7 +1811,12 @@
   volume.addEventListener('input', () => {
     if (audio) bus.gain.setTargetAtTime(Number(volume.value), audio.currentTime, 0.04);
   });
-  const applyChoice = { style: setStyle, view: setView, track: selectTrack };
+  function setQuality(value) {
+    highQuality = value === 'qhd';
+    storage('lente.quality', value);
+    resize();
+  }
+  const applyChoice = { style: setStyle, view: setView, track: selectTrack, quality: setQuality };
   $('.menu-settings').addEventListener('change', ({ target }) => {
     if (target.type === 'radio' && target.checked) applyChoice[target.name](target.value);
   });
@@ -1898,12 +1914,13 @@
   function frame(time) {
     if (lastTime !== undefined) remainder += Math.min(0.05, (time - lastTime) / 1000);
     lastTime = time;
-    while (remainder >= STEP) {
+    // Allow for rounding at refresh rates that match the fixed physics step.
+    while (remainder + 0.000001 >= STEP) {
       update(STEP);
-      remainder -= STEP;
+      remainder = Math.max(0, remainder - STEP);
     }
-    // Keep steering and physics on the fixed step while limiting paint work on phones.
-    const renderInterval = painted && portraitTouch.matches ? 1000 / 30 - 1 : 0;
+    // Standard mobile keeps its painted-scene frame cap. QHD can present each physics tick.
+    const renderInterval = !highQuality && painted && portraitTouch.matches ? 1000 / 30 - 1 : 0;
     if (dirty && time - lastRender >= renderInterval) {
       render();
       lastRender = time;
@@ -1912,6 +1929,7 @@
     requestAnimationFrame(frame);
   }
 
+  $(`input[name="quality"][value="${highQuality ? 'qhd' : 'standard'}"]`).checked = true;
   setView(view);
   setStyle(style);
   selectTrack(selectedTrack);
