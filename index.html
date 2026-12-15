@@ -30,7 +30,6 @@
   button, input { font: inherit; }
   button { color: inherit; cursor: pointer; touch-action: manipulation; }
   :focus-visible { outline: 2px solid white; outline-offset: 4px; }
-  .hud, .dock, .title, .ending { position: fixed; }
   .hud { inset: max(18px, env(safe-area-inset-top)) var(--gap) auto; display: flex; justify-content: space-between; pointer-events: none; }
   .meter { display: grid; gap: 5px; text-shadow: 0 1px 6px #111b22; }
   .meter:last-child { text-align: right; }
@@ -43,12 +42,6 @@
   .scrim { position: fixed; inset: 0; pointer-events: none; background:
     linear-gradient(#0b1721ab, transparent 110px),
     linear-gradient(0deg, #0b1721af, transparent 116px); }
-  .title { inset: auto 0 0; padding: 86px 20px clamp(105px, 15vh, 145px); text-align: center;
-    background: linear-gradient(transparent, #12202bda); pointer-events: none; }
-  [data-style="starry"] .title { background: linear-gradient(transparent, #13223ce6); }
-  [data-view="chase"] .title { inset: 0 0 auto; padding: clamp(78px, 12vh, 120px) 20px 42px;
-    background: linear-gradient(#12202b91, #12202b7d 65%, transparent); }
-  [data-view="chase"][data-style="starry"] .title { background: linear-gradient(#111f3c96, #111f3c82 65%, transparent); }
   [data-view="chase"] h1 { font-size: clamp(3.25rem, 9vw, 7.3rem); }
   h1, .ending h2 { margin: 0; font-family: Baskerville, Georgia, serif; font-weight: 400; letter-spacing: -0.03em; text-wrap: balance; }
   h1 { font-size: clamp(4.4rem, 11vw, 8.2rem); line-height: 0.96; }
@@ -131,7 +124,7 @@
     text-shadow: 0 1px 3px #101b36, 0 1px 12px #101b36b3; }
   :root[data-style="facets"] .sky-note { text-shadow: 0 1px 3px #101b36, 0 1px 8px #101b36; }
   .touch-hint { display: none; }
-  #mobile-start, .touch-controls { display: none; }
+  .touch-controls { display: none; }
   @media (pointer: coarse) { .key-hint { display: none; } .touch-hint { display: inline; } }
   @media (pointer: coarse) and (orientation: portrait) {
     :root {
@@ -150,17 +143,9 @@
     .pill button { min-width: 44px; min-height: 44px; padding: 0 11px; }
     .sound input { width: 54px; height: 44px; }
     #menu-toggle { letter-spacing: 0.09em; }
-    :root .title, :root[data-view] .title, :root[data-style][data-view] .title {
-      inset: auto 0 0;
-      padding: 58px var(--edge-inline) calc(var(--edge-bottom) + 79px);
-      background: linear-gradient(transparent, #101d33ec 60%);
-    }
     :root[data-view] h1 { font-size: clamp(4rem, 17vw, 7.3rem); }
     .subtitle { margin: 7px 0 19px; font-size: 1.08rem; }
     .hint { font-size: 0.76rem; letter-spacing: 0.025em; }
-    #mobile-start { display: inline-block; pointer-events: auto; min-width: min(100%, 198px); min-height: 48px;
-      margin: 0 0 12px; padding: 0 20px; border: 1px solid #fff3cb; border-radius: 24px;
-      background: #f2e6c2; color: #243349; font-weight: 680; font-size: 0.94rem; }
     .touch-controls { position: fixed; inset: auto var(--edge-inline) calc(var(--edge-bottom) + 64px);
       display: grid; grid-template-columns: 1fr 1.25fr 1fr; gap: 9px; align-items: end; pointer-events: none; }
     .touch-controls button { display: grid; place-items: center; min-height: 53px; min-width: 52px; padding: 0 14px;
@@ -237,18 +222,72 @@
   [data-style="starry"] .story-caption[data-below]::after { border-bottom-color: #252e50; }
   .story-caption strong { color: #863a41; font-size: .82em; margin-right: .42em; }
   [data-style="starry"] .story-caption strong { color: #ffc9a1; }
-  #story-start, #story-replay { margin-top: 10px; color: inherit; cursor: pointer; }
-  #story-start { pointer-events: auto; min-height: 44px; padding: 8px 15px; border: 1px solid currentColor; border-radius: 999px; background: rgba(21,30,49,.5); color: #fff5e3; }
+  #story-replay { margin-top: 10px; color: inherit; cursor: pointer; }
+  .hud, .dock, .ending { position: fixed; }
+  [data-launch="title"] .hud, [data-launch="title"] .dock, [data-launch="title"] .scrim { visibility: hidden; }
+  #title.title-print {
+    position: fixed; inset: 0; z-index: 4; display: grid; grid-template-columns: minmax(0, 7fr) minmax(296px, 4fr);
+    padding: 0; overflow: auto; pointer-events: auto; background: #eee2c5; color: #222e34;
+  }
+  .print-picture { min-height: 0; position: relative; overflow: hidden; background: #c8d3c4; }
+  #title-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 52% 52%; }
+  .print-panel { min-width: 0; padding: 24px; display: grid; place-items: center;
+    border-left: 1px solid #85775b; background-color: #eee2c5; }
+  .print-content { width: min(100%, 380px); padding: clamp(14px, 3vw, 48px) clamp(8px, 2.5vw, 34px);
+    box-sizing: border-box; border-block: 1px solid #94866a; }
+  #title #lente-title { color: #202e36; font-family: Baskerville, Georgia, serif; font-size: clamp(4.25rem, 8vw, 9rem);
+    font-weight: 400; letter-spacing: -.07em; line-height: .92; margin: 0; }
+  .print-subtitle { color: #5c5450; margin: 12px 0 24px; font: italic clamp(1.04rem, 1.8vw, 1.32rem)/1.2 Baskerville, Georgia, serif; }
+  .print-actions { display: grid; gap: 8px; }
+  #title .print-actions button { display: flex; justify-content: space-between; gap: 8px; align-items: center;
+    width: 100%; min-height: 50px; text-align: left; padding: 8px 12px; border-radius: 2px;
+    border: 1px solid #435257; background: transparent; color: #26383d; cursor: pointer; }
+  #title .print-actions button:first-child { color: #fff2d9; background: #283c44; border-color: #283c44; }
+  #title .print-actions button:hover { background-color: #dbcba9; }
+  #title .print-actions button:first-child:hover { background-color: #40575d; }
+  #title .print-actions button strong { font: 600 1.26rem/1 Baskerville, Georgia, serif; }
+  #title .print-actions button span { text-align: right; font-size: .78rem; }
+  #title-settings { min-height: 44px; margin-top: 8px; padding: 0 6px;
+    border: 0; background: transparent; color: #3c4140; text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+  #title button:focus-visible { outline: 2px solid #8d3c30; outline-offset: 3px; }
+  @media (max-width: 640px) and (orientation: portrait) {
+    #title.title-print { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(180px, 1fr) auto; }
+    #title-art { object-position: 52% 43%; }
+    .print-panel { border-left: 0; border-top: 1px solid #85775b;
+      padding: 12px max(20px, env(safe-area-inset-right)) max(15px, env(safe-area-inset-bottom)); }
+    .print-content { padding: 8px 0 2px; border-block: 0; }
+    #title #lente-title { font-size: clamp(3.7rem, 15vw, 5.4rem); }
+    .print-subtitle { margin: 7px 0 12px; }
+    #title .print-actions button { min-height: 46px; }
+    #title-settings { margin-top: 1px; }
+  }
+  @media (max-height: 500px) and (orientation: landscape) {
+    .print-panel { padding: 10px 16px; }
+    .print-content { padding-block: 8px; }
+    #title #lente-title { font-size: clamp(3rem, 10vh, 5.5rem); }
+    .print-subtitle { margin: 6px 0 10px; }
+    #title .print-actions button { min-height: 44px; }
+    #title-settings { margin-top: 0; }
+  }
 </style>
 <body>
 <canvas tabindex="-1" aria-label="Downhill ski slope. Steer with left or right, A or D, or hold either side. Jump with Space or a quick tap."></canvas>
 <div class="scrim" aria-hidden="true"></div>
-<section class="title" id="title">
-  <h1>Lente</h1>
-  <p class="subtitle">a slow descent · with <span id="composer">Satie</span></p>
-  <button id="mobile-start" type="button">Start descent</button>
-  <button id="story-start" type="button">Story · One More Run</button>
-  <div class="hint"><span class="key-hint">← → to steer · Space to jump</span><span class="touch-hint">Hold either side to steer · Tap to jump</span></div>
+<section class="title title-print" id="title" aria-labelledby="lente-title">
+  <div class="print-picture" aria-hidden="true">
+    <canvas id="title-art" width="1050" height="850"></canvas>
+  </div>
+  <div class="print-panel">
+    <div class="print-content">
+      <h1 id="lente-title">Lente</h1>
+      <p class="print-subtitle">A slow descent</p>
+      <div class="print-actions" role="group" aria-label="Choose a descent">
+        <button id="mobile-start" type="button"><strong>Chill</strong><span>Free ski</span></button>
+        <button id="story-start" type="button"><strong>Story</strong><span id="story-entry-detail">One More Run</span></button>
+      </div>
+      <button id="title-settings" type="button" aria-haspopup="dialog">Settings</button>
+    </div>
+  </div>
 </section>
 <header class="hud">
   <div class="meter"><span>DESCENT</span><strong><b id="distance">0</b> <small>m</small></strong></div>
@@ -2135,7 +2174,129 @@
     return project(prop.x, prop.y, blockedAt)[1];
   }
 
+  function paintTitlePrint() {
+    const art = $('#title-art');
+    const paper = art.getContext('2d');
+    const { width: w, height: h } = art;
+    const rnd = (i, seed) => hash(i + 127, seed + 405);
+    function shape(color, points) {
+      paper.fillStyle = color;
+      paper.beginPath();
+      paper.moveTo(...points[0]);
+      for (const p of points.slice(1)) paper.lineTo(...p);
+      paper.closePath();
+      paper.fill();
+    }
+    function line(color, weight, points) {
+      paper.strokeStyle = color;
+      paper.lineWidth = weight;
+      paper.beginPath();
+      paper.moveTo(...points[0]);
+      for (const p of points.slice(1)) paper.lineTo(...p);
+      paper.stroke();
+    }
+    const sky = paper.createLinearGradient(0, 20, 0, 490);
+    sky.addColorStop(0, '#a7babc');
+    sky.addColorStop(.65, '#d3d9c5');
+    sky.addColorStop(1, '#ebdfbd');
+    paper.fillStyle = sky;
+    paper.fillRect(0, 0, w, h);
+
+    // The vermilion sun, fine horizontal ink lines and pale registration gaps
+    // give the print a limited palette and a deliberately uneven impression.
+    paper.fillStyle = '#ad523c';
+    paper.beginPath();
+    paper.arc(705, 217, 78, 0, Math.PI * 2);
+    paper.fill();
+    paper.save();
+    paper.clip();
+    for (let i = 0; i < 75; i++) {
+      const y = 140 + i * 2.15;
+      line(i % 3 === 0 ? '#d27a5555' : '#692e2c14', .5 + rnd(i, 72), [[610+rnd(i,81)*72,y],[805,y+rnd(i,94)]]);
+    }
+    paper.restore();
+    for (let i = 0; i < 33; i++) {
+      const y = 71 + rnd(i, 23) * 333;
+      const x = rnd(i, 5) * w;
+      line('#f4e9cb59', .6+rnd(i, 31), [[x,y],[x+50+rnd(i, 9)*254,y]]);
+    }
+
+    const far = [[-15,466],[98,390],[142,407],[252,321],[335,398],[411,366],[517,446],[612,372],[701,400],[841,328],[970,417],[1065,391]];
+    shape('#8caaa4', [...far,[1065,620],[-15,620]]);
+    const ridge = [[-14,526],[86,456],[148,473],[222,409],[303,422],[357,357],[404,341],[474,230],[538,323],[579,347],[647,438],[729,477],[835,414],[930,452],[1067,358]];
+    shape('#597f81', [...ridge,[1067,710],[-14,690]]);
+    shape('#dfdfc9', [[222,409],[303,422],[357,357],[404,341],[474,230],[538,323],[579,347],[647,438],[539,385],[502,347],[515,397],[465,341],[388,409],[412,364],[354,410],[275,441]]);
+    shape('#abc0b6', [[474,230],[483,288],[460,306],[465,341],[388,409],[412,364],[404,341]]);
+    shape('#3f656d', [[465,341],[515,397],[539,385],[647,438],[729,477],[701,541],[575,515]]);
+    shape('#b4c5bb', [[-40,553],[104,489],[219,483],[332,511],[465,472],[577,517],[729,505],[833,465],[1064,446],[1064,738],[-40,738]]);
+    shape('#e8e0c6', [[-40,608],[145,611],[357,544],[503,600],[721,546],[875,538],[1068,456],[1068,872],[-40,872]]);
+    shape('#638691', [[-20,650],[116,608],[224,607],[366,543],[470,587],[325,682],[249,772],[107,872],[-20,872]]);
+    shape('#a6bdb6', [[594,579],[765,551],[853,532],[1055,487],[1055,543],[871,582],[824,635],[708,632],[671,673],[518,660]]);
+    shape('#8ea9a5', [[533,729],[630,702],[738,705],[860,642],[1060,606],[1060,665],[923,704],[902,768],[763,793],[644,855],[318,855]]);
+    shape('#c2cec0', [[305,761],[442,685],[528,668],[642,684],[559,704],[510,738],[421,763],[380,819],[259,853],[152,853]]);
+    for (let i = 0; i < 160; i++) {
+      const x = rnd(i, 99)*w, y = 524+rnd(i, 17)*h*.43;
+      line(i % 2 ? '#2f53681f' : '#faf0d6ae', .6+rnd(i, 75)*1.5, [[x,y],[x+7+rnd(i, 71)*45,y-1-rnd(i, 63)*8]]);
+    }
+
+    function pine(x, y, size, i) {
+      const drift = size * (rnd(i, 9) - .48) * .3;
+      line('#324c50', Math.max(.7, size*.044), [[x,y],[x+drift,y-size]]);
+      for (let step = 0; step < 5; step++) {
+        const top = y - size + step * size * .129;
+        const reach = size * (.095 + step*.039);
+        const center = x+drift*(1-step*.13);
+        const base = top+size*.40;
+        shape(step % 2 ? '#294b52' : '#36595b', [[center,top],[center-reach*.49,base-size*.12],
+          [center-reach,base],[center-reach*.2,base-size*.045],[center+reach,base+size*.018],
+          [center+reach*.59,base-size*.115]]);
+        line('#b9cbb2', Math.max(.4,size*.013), [[center,top+size*.05],[center-reach*.42,base-size*.105],[center-reach*.77,base-size*.04]]);
+      }
+    }
+    for (let i=0;i<35;i++) {
+      const x = i*31 + rnd(i,33)*33;
+      const y = 492 + Math.sin(x*.009)*25 + rnd(i,2)*30;
+      pine(x,y,17+rnd(i,60)*38,i);
+    }
+    for (let i=0;i<33;i++) {
+      const side = i%2 === 0;
+      const y=576+i*8.6+rnd(i,11)*19;
+      const x=side ? rnd(i,62)*(417-(y-576)*.67)-24 : 770+rnd(i,62)*300+(y-576)*.25;
+      pine(x,y,34+(y-550)*.46+rnd(i,22)*38,i+70);
+    }
+
+    // Two ski lines make the artwork belong to Lente.
+    for (const offset of [-9, 9]) {
+      paper.strokeStyle = '#375a6c93';
+      paper.lineWidth = 2.5;
+      paper.beginPath();
+      paper.moveTo(425+offset, 851);
+      paper.bezierCurveTo(613+offset, 804, 667+offset, 768, 577+offset, 718);
+      paper.bezierCurveTo(467+offset, 658, 542+offset, 619, 625+offset, 607);
+      paper.stroke();
+    }
+    function skier(x,y,ink) {
+      line('#314d57', 2.3, [[x-10,y+12],[x+9,y+8],[x+15,y+5]]);
+      line('#314d57', 2.3, [[x-7,y+16],[x+11,y+12],[x+17,y+9]]);
+      line('#213941', 4, [[x-3,y],[x+2,y+6],[x,y+11]]);
+      line(ink, 7, [[x-3,y],[x+3,y-11]]);
+      paper.fillStyle='#e9dbb9';
+      paper.beginPath();
+      paper.arc(x+5,y-16,4.5,0,Math.PI*2);
+      paper.fill();
+      line('#354a4c',1.3,[[x+7,y-6],[x-9,y+7]]);
+    }
+    skier(637,605,'#9f493c');
+    skier(619,636,'#304e65');
+    for (let i = 0; i < 26000; i++) {
+      const x = rnd(i, 100) * w, y = rnd(i, 101) * h;
+      paper.fillStyle = i % 5 ? '#443c3528' : '#fff0cb68';
+      paper.fillRect(x, y, .55 + rnd(i, 102)*1.9, .38 + rnd(i, 103));
+    }
+  }
+
   function render() {
+    if (state === 'ready') return;
     gradeMountain();
     updateSkyNote();
     originY = dist - 4;
@@ -2297,7 +2458,7 @@
     $('#again').hidden = true;
     ending.hidden = false;
     storage('lente.story.chapterOne', 'complete');
-    $('#story-start').textContent = 'Replay One More Run';
+    $('#story-entry-detail').textContent = 'Replay One More Run';
     updateStoryCaption();
   }
 
@@ -2333,6 +2494,7 @@
     $('input[name="descent"][value="story"]').checked = storyMode;
     $('input[name="descent"][value="chill"]').checked = !storyMode;
     title.hidden = nextState !== 'ready';
+    document.documentElement.dataset.launch = title.hidden ? 'slope' : 'title';
     touchControls.hidden = nextState !== 'running';
     distanceLabel.textContent = String(Math.floor(dist));
     populate();
@@ -2343,6 +2505,7 @@
     if (state !== 'ready') return;
     state = 'running';
     title.hidden = true;
+    document.documentElement.dataset.launch = 'slope';
     touchControls.hidden = false;
   }
 
@@ -2434,8 +2597,8 @@
   // No audio object is instantiated during page setup.
   const sound = $('#sound'), volume = $('#volume');
   const tracks = {
-    satie: { composer: 'Satie', work: 'Gymnopédie No. 1 · Erik Satie', performer: 'Piano: Robin Alciatore · Musopen, public domain' },
-    debussy: { composer: 'Debussy', work: 'Clair de lune · Claude Debussy', performer: 'Piano: Laurens Goedhart' }
+    satie: { work: 'Gymnopédie No. 1 · Erik Satie', performer: 'Piano: Robin Alciatore · Musopen, public domain' },
+    debussy: { work: 'Clair de lune · Claude Debussy', performer: 'Piano: Laurens Goedhart' }
   };
   let selectedTrack = storage('lente.track') === 'debussy' ? 'debussy' : 'satie';
   let audio, bus, playback;
@@ -2448,8 +2611,7 @@
     }
     selectedTrack = next;
     storage('lente.track', next);
-    const { composer, work, performer } = tracks[next];
-    $('#composer').textContent = composer;
+    const { work, performer } = tracks[next];
     $('#music-work').textContent = work;
     $('#music-performer').textContent = performer;
     $('#music-license').hidden = next !== 'debussy';
@@ -2606,7 +2768,7 @@
   factsToggle.addEventListener('change', () => setFactsEnabled(factsToggle.checked));
   $('#new-run').addEventListener('click', () => { menu.close(); restart(); });
   menu.addEventListener('close', () => {
-    if (!rotate.open) canvas.focus();
+    if (!rotate.open) (state === 'ready' ? $('#title-settings') : canvas).focus();
     updateSkyNote();
     updateStoryCaption();
     playMusic();
@@ -2614,9 +2776,10 @@
   rotate.addEventListener('cancel', (event) => event.preventDefault());
   landscapeTouch.addEventListener('change', syncOrientation);
   $('#again').addEventListener('click', () => storyMode ? recoverStory() : restart());
+  $('#title-settings').addEventListener('click', openMenu);
   $('#story-start').addEventListener('click', () => setStoryMode(true));
   $('#story-replay').addEventListener('click', () => setStoryMode(true));
-  if (storage('lente.story.chapterOne') === 'complete') $('#story-start').textContent = 'Replay One More Run';
+  if (storage('lente.story.chapterOne') === 'complete') $('#story-entry-detail').textContent = 'Replay One More Run';
   $('#mobile-start').addEventListener('click', () => { start(); canvas.focus(); });
   $('#touch-jump').addEventListener('click', jump);
   for (const button of touchControls.querySelectorAll('[data-steer]')) {
@@ -2712,6 +2875,7 @@
   setView(view);
   setStyle(style);
   selectTrack(selectedTrack);
+  paintTitlePrint();
   reset('ready');
   setFactsEnabled(factsEnabled);
   syncOrientation();
