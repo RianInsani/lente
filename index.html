@@ -258,7 +258,7 @@
   #title button:focus-visible { outline: 1px solid #fff0d3; outline-offset: 3px; }
   @media (max-width: 640px) and (orientation: portrait) {
     #title.title-print { align-items: end; padding-inline: max(24px, env(safe-area-inset-left)); }
-    #title-art { object-position: 68% 48%; }
+    #title-art { object-position: 72% 48%; }
     .print-picture::after { background: linear-gradient(0deg, #101f3e 0%, #14294ee8 18%, #13274b4f 46%, transparent 72%); }
     #title #lente-title { font-size: clamp(4.7rem, 20vw, 7.5rem); margin-bottom: 12px; }
   }
@@ -272,7 +272,10 @@
 <div class="scrim" aria-hidden="true"></div>
 <section class="title title-print" id="title" aria-labelledby="lente-title">
   <div class="print-picture" aria-hidden="true">
-    <img id="title-art" src="./woodblock-title.webp" alt="" fetchpriority="high" width="1108" height="550">
+    <picture>
+      <source media="(max-width: 760px)" srcset="./woodblock-title-compact.webp">
+      <img id="title-art" src="./woodblock-title-4k.webp" alt="" fetchpriority="high" width="3840" height="2160">
+    </picture>
   </div>
   <div class="print-panel">
     <div class="print-content">
@@ -1636,63 +1639,117 @@
     }
   }
 
-  function skierPosition(x, y, z, out) {
-    const torso = clamp((z - 0.83) / 0.68, 0, 1);
-    const shin = clamp((z - 0.24) / 0.29, 0, 1);
-    const knee = shin * clamp((0.80 - z) / 0.27, 0, 1);
-    out[0] = x * (1 - 0.16 * clamp((z - 0.08) / 0.80, 0, 1));
-    out[1] = y + torso * 0.21 + knee * 0.14;
-    out[2] = z - Math.max(0, z - 0.24) * 0.072;
+  function resetSkierMotion() {
+    return { edge: 0, flex: 0, impact: 0, phase: 0, pole: 0 };
+  }
+
+  let playerMotion = resetSkierMotion();
+  const movingVertex = [0, 0, 0];
+
+  function updateSkierMotion(motion, dt, lateral, speed, airborne) {
+    const blend = 1 - Math.exp(-dt * 9);
+    motion.edge = lerp(motion.edge, clamp(lateral / 9.5, -1, 1), blend);
+    motion.impact *= Math.exp(-dt * 8);
+    const pressure = 0.28 * Math.abs(motion.edge) + 0.70 * airborne + motion.impact;
+    motion.flex = lerp(motion.flex, clamp(pressure, 0, 1), blend);
+    motion.phase += speed * dt * 0.40;
+    motion.pole = Math.sin(motion.phase) * 0.06;
+  }
+
+  // Pose the costume around boot, knee, hip, and shoulder heights.
+  // This same deformation drives the faceted mesh and the painted joints.
+  function poseSkierVertex(x, y, z, group, motion, out) {
+    const body = smooth(clamp((z - 0.25) / 0.92, 0, 1));
+    const knee = Math.max(0, 1 - Math.abs(z - 0.51) / 0.27);
+    const shoulder = smooth(clamp((z - 0.82) / 0.47, 0, 1));
+    const edge = motion.edge;
+    out[0] = x + edge * (body * 0.23 + knee * 0.048);
+    out[1] = y + motion.flex * (knee * 0.12 - body * 0.095 + shoulder * 0.08);
+    out[2] = z - body * motion.flex * 0.22;
+    if (group) {
+      const side = Math.sign(group);
+      const amount = Math.abs(group) === 2 ? 1 : clamp((1.30 - z) / 0.36, 0, 1);
+      out[1] += side * (edge * 0.10 + motion.pole) * amount;
+      out[2] += side * edge * 0.065 * amount;
+    }
     return out;
   }
 
+  function roundedShell(model, rings, center, material, segments = 12) {
+    const rows = rings.map(([height, radiusX, radiusY, offset = 0]) =>
+      Array.from({ length: segments }, (_, i) => {
+        const a = i * Math.PI * 2 / segments;
+        return [center[0] + Math.cos(a) * radiusX, center[1] + offset + Math.sin(a) * radiusY, center[2] + height];
+      }));
+    for (let i = 1; i < rows.length; i++) {
+      ringMesh(model, rows[i - 1], rows[i], material, i === 1, i === rows.length - 1);
+    }
+  }
+
   function makeSkier(partner = false, wave = 0) {
-    const coat = partner ? [191, 50, 88] : JACKET;
-    const trim = partner ? [239, 110, 98] : YOKE;
-    const helmet = partner ? [255, 228, 178] : HELMET;
     const model = mesh();
+    const coat = partner ? [167, 46, 76] : [207, 128, 40];
+    const coatLight = partner ? [225, 110, 99] : [230, 158, 64];
+    const helmet = partner ? [247, 218, 166] : [36, 52, 75];
+    const skis = partner ? [122, 53, 79] : [47, 113, 115];
+    const boot = partner ? [210, 184, 139] : [99, 68, 53];
+    const goggle = partner ? [212, 131, 44] : [79, 161, 201];
+    const pack = partner ? [125, 59, 73] : [55, 66, 72];
+    const faceTone = partner ? [206, 152, 112] : [199, 145, 106];
+    const hardware = [139, 154, 163];
+    model.groups = [];
+    const mark = (from, group) => {
+      for (let i = from; i < model.vertices.length; i++) model.groups[i] = group;
+    };
     for (const side of [-1, 1]) {
       const x = side * 0.205;
-      const ski = [47,101,125];
-      box(model, [x, 0, 0.055], [0.093,1.68,0.029], ski);
-      box(model, [x, 0.91, 0.14], [0.086,0.34,0.026], ski, 0.62);
-      box(model, [x, 0.63, 0.075], [0.074,0.19,0.011], TRIM);
-      box(model, [x, 0, 0.107], [0.164,0.38,0.085], INK);
-      box(model, [x, 0.036, 0.197], [0.180,0.35,0.188], BOOT);
-      box(model, [x, 0.14, 0.245], [0.213,0.048,0.042], TRIM);
-      const knee = prism(model, [x, -0.026, 0.28], 0.087, 0.104, 0.32, 8, -0.22, PANTS);
-      pipe(model, knee, [side * 0.157, -0.29, 0.79], 0.104, 0.120, 8, PANTS);
-      box(model, [x, knee[1] + 0.087, knee[2]], [0.147,0.07,0.16], BOOT, -0.22);
-      const shoulder = [side * 0.32, 0.095, 1.30];
+      // Long, thin skis with a rolled shovel and a contrasting tip.
+      const skiRing = (y, z, width) => [
+        [x-width,y,z-.012], [x-width,y,z+.012], [x+width,y,z+.012], [x+width,y,z-.012]
+      ];
+      ringMesh(model, skiRing(-.84,.038,.037), skiRing(.74,.038,.048), skis);
+      ringMesh(model, skiRing(.74,.038,.048), skiRing(.91,.072,.046), TRIM, false, false);
+      ringMesh(model, skiRing(.91,.072,.046), skiRing(1.05,.127,.024), skis, false);
+      box(model, [x,.012,.07], [.15,.30,.06], INK);
+      roundedShell(model, [[0,.092,.173,.025],[.045,.093,.178,.028],[.16,.074,.113]], [x,.006,.104], boot, 8);
+      box(model,[x,.10,.244],[.15,.063,.025], TRIM);
+      const ankle = [x,-.018,.247], knee = [x,.146,.527], hip = [side*.151,-.182,.842];
+      pipe(model, ankle, knee, .073,.094, 9, PANTS);
+      sphere(model,knee,[.093,.097,.095],PANTS);
+      pipe(model,knee,hip,.094,.114,9,PANTS);
+      const shoulder = [side*.242,.077,1.272];
       const lift = side < 0 ? wave : 0;
-      const elbow = [side * (0.40 + 0.2 * lift), -0.053, 1.04 + 0.3 * lift];
-      const hand = [side * (0.43 + 0.28 * lift), 0.22 - 0.18 * lift, 0.93 + 0.79 * lift];
-      pipe(model, shoulder, elbow, 0.100, 0.090, 7, trim);
-      pipe(model, elbow, hand, 0.086, 0.067, 7, coat);
-      box(model, hand, [0.126,0.140,0.118], INK);
-      const poleTip = [side * 0.54, hand[1] - 0.90, 0.14 + 0.79 * lift];
-      pipe(model, hand, poleTip, 0.018, 0.013, 4, [146,158,161]);
-      box(model, poleTip, [0.110,0.110,0.022], INK);
+      const elbow = [side*(.325+.16*lift),-.072,1.076+.222*lift];
+      const hand = [side*(.391+.22*lift),.228-.10*lift,.964+.642*lift];
+      const arm = model.vertices.length;
+      pipe(model,shoulder,elbow,.091,.068,9,coatLight);
+      sphere(model,elbow,[.075,.078,.077],coat);
+      pipe(model,elbow,hand,.072,.050,9,coat);
+      sphere(model,hand,[.062,.072,.056],INK);
+      mark(arm,side);
+      const pole = model.vertices.length;
+      const basket = [side*.49, hand[1]-.93,.116+.70*lift];
+      pipe(model, hand,basket,.012,.009, 5, hardware);
+      sphere(model,basket,[.046,.046,.012],INK);
+      mark(pole,side*2);
     }
-    const waist = prism(model, [0,-0.27,0.73], 0.235, 0.22, 0.19, 8, -0.12, PANTS);
-    const shoulders = prism(model, waist, 0.228, 0.286, 0.49, 8, -0.58, coat);
-    sphere(model, [0,shoulders[1] - 0.025,shoulders[2]], [0.315,0.133,0.109], trim);
-    prism(model, [0,0.035,1.319], 0.175, 0.157, 0.16, 8, -0.23, INK);
-    // A pack and reflective tab read from the chase camera; a high collar covers the face.
-    box(model, [0,-0.303,1.15], [0.31,0.16,0.36], partner ? [124, 38, 66] : [58,82,87], 0.30);
-    box(model, [0,-0.412,1.182], [0.25,0.029,0.063], TRIM, 0.30);
-    sphere(model, [0,0.123,1.52], [0.145,0.15,0.147], INK);
-    box(model, [0,0.205,1.525], [0.313,0.11,0.076], INK);
-    box(model, [0,0.267,1.539], [0.279,0.067,0.093], INK);
-    box(model, [0,0.306,1.539], [0.251,0.022,0.065], [93,178,198]);
-    sphere(model, [0,0.109,1.599], [0.149,0.153,0.146], helmet, true);
+    roundedShell(model, [[0,.196,.124,-.168],[.14,.206,.139,-.113],[.34,.249,.129,.015],[.44,.220,.109,.077],[.49,.142,.089,.094]], [0,0,.81], coat);
+    roundedShell(model, [[0,.241,.131],[.09,.221,.114,.025],[.14,.14,.087,.041]], [0,.035,1.17], coatLight);
+    roundedShell(model, [[0,.142,.106],[.085,.131,.106,.011]], [0,.10,1.285], partner ? TRIM : INK);
+    roundedShell(model, [[0,.131,.071],[.23,.147,.085,.055],[.30,.102,.068,.098]], [0,-.213,.91], pack, 8);
+    box(model,[0,-.29,1.108],[.154,.020,.031],TRIM);
+    roundedShell(model, [[0,.077,.071,.023],[.064,.113,.095,.022],[.167,.118,.105]], [0,.127,1.348], faceTone);
+    roundedShell(model, [[0,.128,.135],[.073,.148,.147],[.157,.130,.132],[.207,.063,.07]], [0,.114,1.449], helmet);
+    roundedShell(model, [[0,.144,.152],[.052,.146,.154]], [0,.117,1.490], INK);
+    roundedShell(model, [[0,.113,.047],[.063,.119,.045]], [0,.248,1.494], goggle, 8);
     if (partner) {
-      pipe(model, [0, -0.03, 1.57], [0.11, -0.44, 1.38], 0.08, 0.047, 6, [77, 40, 44]);
-      pipe(model, [0, 0.05, 1.35], [0, 0.05, 1.44], 0.22, 0.19, 8, TRIM);
+      const braid = [[.042,-.014,1.492],[.116,-.086,1.421],[.154,-.128,1.341],[.127,-.157,1.271],[.155,-.169,1.205]];
+      for (let i=0;i<braid.length;i++) {
+        const size = .044 - i*.0045;
+        sphere(model,braid[i],[size,size*.89,size*1.23], i%2 ? [107,53,48] : [83,40,43]);
+      }
+      sphere(model,[.158,-.174,1.189],[.024,.024,.016],TRIM);
     }
-    box(model, [0,0.216,1.658], [0.086,0.106,0.059], INK);
-    box(model, [0,0.274,1.658], [0.060,0.015,0.037], TRIM);
-    for (const vertex of model.vertices) skierPosition(...vertex, vertex);
     return model;
   }
 
@@ -1742,6 +1799,7 @@
 
   function resetCompanion() {
     companion = {
+      motion: resetSkierMotion(),
       x: 3.6, y: 1.8, speed: 11.8, lateral: 0, target: 3.6, side: 1,
       time: 0, endY: 0, nextChange: 4.5, alongside: false,
       phase: 0, reach: 1.2, wave: 0, tracks: [], screen: [0, 0, 0]
@@ -1815,6 +1873,7 @@
       c.tracks.push({ x: c.x, y: c.y });
       if (c.tracks.length > 34) c.tracks.shift();
     }
+    updateSkierMotion(c.motion, dt, c.lateral, c.speed, 0);
     const greeting = clamp((c.time - 0.3) / 1.65, 0, 1);
     c.wave = Math.sin(Math.PI * greeting) ** 2 * (0.9 + 0.1 * Math.cos(4 * Math.PI * greeting));
   }
@@ -1929,14 +1988,14 @@
     const [,, depth] = project(xBase, yBase, z);
     const scale = axo ? sx : focal / Math.max(NEAR, depth);
     const c = Math.cos(yaw), s = Math.sin(yaw);
+    const motion = partner ? partner.motion : playerMotion;
     const point = [0, 0, 0];
-    const joint = (x, y, zOffset) => {
-      [x, y, zOffset] = skierPosition(x, y, zOffset, point);
+    const joint = (x, y, zOffset, group = 0) => {
+      [x, y, zOffset] = poseSkierVertex(x, y, zOffset, group, motion, point);
       const u = x + lean * zOffset;
       const worldX = xBase + c * u - s * y, worldY = yBase + s * u + c * y;
       const base = zOffset < 0.40 ? lerp(surfaceHeight(worldX, worldY), z, smooth(zOffset / 0.4)) : z;
-      const tuck = Math.max(0, zOffset - 0.25) * smooth(clamp(jump, 0, 1)) * 0.13;
-      return project(worldX, worldY, base + zOffset + jump - tuck);
+      return project(worldX, worldY, base + zOffset + jump);
     };
     const stroke = (from, to, size, tone) => {
       ctx.strokeStyle = tone; ctx.lineWidth = Math.max(0.8, size * scale);
@@ -1986,10 +2045,11 @@
       const x = side * 0.205;
       const heel = joint(x, -0.72, 0.05), tip = joint(x, 0.99, 0.115);
       const binding = joint(x, 0, 0.05);
-      stroke(heel, binding, 0.093, '#263e6d');
-      stroke(binding, tip, 0.093, '#263e6d');
+      const skiInk = partner ? '#773653' : '#306d70';
+      stroke(heel, binding, 0.093, skiInk);
+      stroke(binding, tip, 0.093, skiInk);
       stroke(joint(x, 0.43, 0.067), tip, 0.040, '#d6cb92');
-      const knee = joint(x, 0.10, 0.59), hip = joint(side * 0.145, -0.14, 0.87);
+      const knee = joint(x, 0.146, 0.527), hip = joint(side * 0.151, -0.182, 0.842);
       stroke(hip, knee, 0.18, '#31496d');
       stroke(knee, joint(x, 0, 0.23), 0.15, '#263b68');
       wool(knee, joint(x, 0, 0.23), 0.19, 0.15, '#263b68', '#527099', '#8ca3ae', 32 + side);
@@ -1998,12 +2058,12 @@
       const buckle = axo ? 0.16 : -0.15;
       stroke(joint(x - 0.077, buckle, 0.19), joint(x + 0.077, buckle, 0.19), 0.033, '#cfc8b5');
       const lift = partner && side < 0 ? partner.wave : 0;
-      const hand = joint(side * (0.43 + 0.28 * lift), 0.22 - 0.18 * lift, 0.93 + 0.79 * lift);
-      const pole = joint(side * 0.54, -0.84, 0.12 + 0.79 * lift);
+      const hand = joint(side * (0.391 + 0.22 * lift), 0.228 - 0.10 * lift, 0.964 + 0.642 * lift, side);
+      const pole = joint(side * 0.49, -0.71, 0.116 + 0.70 * lift, side * 2);
       stroke(hand, pole, 0.027, '#777267');
       dot(pole, 0.059, 0.029, '#464238');
-      const elbow = joint(side * (0.40 + 0.2 * lift), -0.07, 1.05 + 0.3 * lift);
-      wool(joint(side * 0.32, 0.08, 1.34), elbow, 0.21, 0.19, partner ? '#952e50' : '#846739', partner ? '#d94d66' : '#ba934e', partner ? '#ffb89a' : '#e0c788', 76 + side);
+      const elbow = joint(side * (0.325 + 0.16 * lift), -0.072, 1.076 + 0.222 * lift, side);
+      wool(joint(side * 0.242, 0.077, 1.272), elbow, 0.21, 0.19, partner ? '#952e50' : '#846739', partner ? '#d94d66' : '#ba934e', partner ? '#ffb89a' : '#e0c788', 76 + side);
       wool(elbow, hand, 0.18, 0.14, partner ? '#94254a' : '#9a743d', partner ? '#d2566c' : '#c59a50', partner ? '#ffb8a0' : '#eace84', 92 + side);
       dot(hand, 0.076, 0.072, '#344971');
     }
@@ -2079,8 +2139,8 @@
     const cosY = Math.cos(yaw), sinY = Math.sin(yaw), cosR = Math.cos(roll), sinR = Math.sin(roll);
     const start = usedPoints;
     const player = model === skier;
-    const tuck = player ? smooth(clamp(jumpHeight, 0, 1)) * 0.13 : 0;
     const partner = model === partnerSkier;
+    const motion = player ? playerMotion : partner ? companion.motion : null;
     const waving = partner && companion.wave > 0;
     for (let i = 0; i < model.vertices.length; i++) {
       let [vx, vy, vz] = model.vertices[i];
@@ -2090,13 +2150,14 @@
         vy = lerp(vy, raised[1], companion.wave);
         vz = lerp(vz, raised[2], companion.wave);
       }
+      if (motion) [vx, vy, vz] = poseSkierVertex(vx, vy, vz, model.groups[i] || 0, motion, movingVertex);
       const u = vx * radius * cosR + vz * tall * sinR;
       const v = vy * radius;
       const target = modelScreen[usedPoints] ?? (modelScreen[usedPoints] = [0,0,0]);
       usedPoints++;
       const worldX = x + u * cosY - v * sinY, worldY = y + u * sinY + v * cosY;
       const base = (player || partner) && vz < 0.4 ? lerp(surfaceHeight(worldX, worldY), z, smooth(vz / 0.4)) : z;
-      const lift = player ? jumpHeight - Math.max(0, vz - 0.25) * tuck : 0;
+      const lift = player ? jumpHeight : 0;
       project(worldX, worldY, base + vz * tall * cosR - vx * radius * sinR + lift, target);
     }
     const fog = fogAt((y - eyeY) * forwardY + (z - eyeZ) * forwardZ);
@@ -2221,10 +2282,10 @@
     if (storyMode) updateStoryCaption(companionZ, z);
     drawCompanionTracks(companion, companionZ);
     const companionYaw = -Math.atan2(companion.lateral, companion.speed);
-    const companionLean = clamp(companion.lateral / 9, -1, 1) * 0.16;
+    const companionLean = companion.motion.edge * 0.036;
 
-    const turn = clamp(vx / 9.5, -1, 1);
-    const yaw = state === 'crashed' ? 1.5 * smooth(clamp(crashAge / 0.7, 0, 1)) : 0;
+    const turn = playerMotion.edge;
+    const yaw = state === 'crashed' ? 1.5 * smooth(clamp(crashAge / 0.7, 0, 1)) : -playerMotion.edge * 0.33;
     if (painted) {
       // Use the same ground-depth ordering for both skiers and scenery.
       // Ground depth keeps an airborne skier on the same side of a tree.
@@ -2233,7 +2294,7 @@
       visible.push(playerEntry, companionEntry);
       visible.sort((a, b) => b.screen[2] - a.screen[2]);
       for (const entry of visible) {
-        if (entry === playerEntry) drawPaintedSkier(z, yaw, turn * 0.135);
+        if (entry === playerEntry) drawPaintedSkier(z, yaw, turn * 0.036);
         else if (entry === companionEntry) drawPaintedSkier(companionZ, companionYaw, companionLean, companion);
         else drawPaintedProp(entry);
       }
@@ -2241,7 +2302,7 @@
       usedPoints = 0;
       for (const prop of visible) drawModel(prop.model, prop.x, prop.y, prop.base, prop.r, prop.h, 0, 0, prop.cutoff);
       drawModel(partnerSkier, companion.x, companion.y, companionZ, 1, 1, companionYaw, companionLean);
-      drawModel(skier, px, dist, z, 1, 1, yaw, turn * 0.135);
+      drawModel(skier, px, dist, z, 1, 1, yaw, turn * 0.036);
       flush(false);
     }
 
@@ -2282,7 +2343,7 @@
   function skierSpeechBounds(x, y, z, lift) {
     // Conservative silhouette including skis, poles, lean, jump, and Mira's raised arm.
     const bounds = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
-    for (const dx of [-1.06, 1.06]) for (const dy of [-1.2, 1.2]) {
+    for (const dx of [-1.23, 1.23]) for (const dy of [-1.48, 1.48]) {
       for (const dz of [-0.18, 1.88]) {
         const [u, v] = project(x + dx, y + dy, z + lift + dz, speechCorner);
         bounds.left = Math.min(bounds.left, u);
@@ -2395,6 +2456,7 @@
     px = vx = crashAge = 0;
     dist = startingDistance;
     jumpHeight = jumpVelocity = 0;
+    playerMotion = resetSkierMotion();
     mountainMinute = START_MINUTE + (storyMode ? 36 + dist * 0.32 : 0);
     resetStarNoteTimer();
     camZ = hgt(0, dist);
@@ -2439,7 +2501,10 @@
     if (jumpHeight === 0 && jumpVelocity <= 0) return;
     jumpHeight += jumpVelocity * dt - JUMP_GRAVITY * dt * dt / 2;
     jumpVelocity -= JUMP_GRAVITY * dt;
-    if (jumpHeight <= 0) jumpHeight = jumpVelocity = 0;
+    if (jumpHeight <= 0) {
+      playerMotion.impact = clamp(-jumpVelocity / JUMP_SPEED, 0, 1) * 0.86;
+      jumpHeight = jumpVelocity = 0;
+    }
   }
 
   function update(dt) {
@@ -2448,6 +2513,7 @@
       if (crashAge < 0.7) {
         crashAge += dt;
         updateJump(dt);
+        updateSkierMotion(playerMotion, dt, 0, 0, Math.min(1, jumpHeight));
         camZ += (hgt(0, dist) - camZ) * Math.min(1, dt * 3.2);
         dirty = true;
         if (crashAge >= 0.7) {
@@ -2470,8 +2536,10 @@
     const oldX = px, oldDist = dist;
     vx = lerp(vx, clamp(input, -1, 1) * 9.5, dt * 8);
     px = clamp(px + vx * dt, -LANE, LANE);
-    dist += lerp(11, 22, clamp(dist / 900, 0, 1)) * dt;
+    const downhillSpeed = lerp(11, 22, clamp(dist / 900, 0, 1));
+    dist += downhillSpeed * dt;
     updateJump(dt);
+    updateSkierMotion(playerMotion, dt, vx, downhillSpeed, clamp(jumpHeight / 0.60, 0, 1));
     camZ += (hgt(0, dist) - camZ) * Math.min(1, dt * 3.2);
     while (dist >= nextMark) {
       recordTrail(lerp(oldX, px, (nextMark - oldDist) / (dist - oldDist)), nextMark, jumpHeight === 0);
