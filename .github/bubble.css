@@ -1,0 +1,16 @@
+  .story-caption { position: fixed; z-index: 2; top: 0; left: 0;
+    width: max-content; max-width: min(15rem, 48vw); box-sizing: border-box;
+    padding: 7px 11px; border: 1px solid #dbbd94; border-radius: 12px;
+    color: #34271e; background: #fff3df; box-shadow: 0 2px 7px #18223c35;
+    font: 400 clamp(.82rem, 1.65vw, 1.02rem)/1.27 Georgia, serif;
+    text-align: left; pointer-events: none; }
+  .story-caption::after { content: ''; position: absolute; left: var(--tail-x);
+    top: 100%; transform: translateX(-50%); border-inline: 6px solid transparent;
+    border-top: 8px solid #fff3df; }
+  .story-caption[data-below]::after { top: auto; bottom: 100%; border-top: 0;
+    border-bottom: 8px solid #fff3df; }
+  [data-style="starry"] .story-caption { color: #fcf1df; background: #252e50; border-color: #b5a58b; }
+  [data-style="starry"] .story-caption::after { border-top-color: #252e50; }
+  [data-style="starry"] .story-caption[data-below]::after { border-bottom-color: #252e50; }
+  .story-caption strong { color: #863a41; font-size: .82em; margin-right: .42em; }
+  [data-style="starry"] .story-caption strong { color: #ffc9a1; }

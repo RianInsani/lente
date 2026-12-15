@@ -1,0 +1,22 @@
+name: Build Mira's speech bubbles
+on:
+  push:
+    branches: [codex-speech-build]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify story bubble
+        run: |
+          set -eu
+          test "$(git hash-object index.html)" = 9bf7a6c2f8005ead6efe0ef2cba8c737e7fb7237
+          python3 .github/build.py
+          test "$(git hash-object index.html)" = a970fa0427ba5fb4f33d59a0875c24748b9cb88e
+          test "$(git hash-object sw.js)" = 07071a06e4b0c14981f401a1a7a60abf779e7b30
+          git rm .github/build.py .github/bubble.js .github/bubble.css .github/workflows/build-speech.yml
+          git add index.html sw.js
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Build verified character-anchored dialogue"
+          git push origin HEAD:refs/heads/codex-speech-build
