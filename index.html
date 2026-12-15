@@ -221,11 +221,22 @@
   #menu .segments span, #menu .switch-control, #menu .menu-actions button {min-height: 36px; height: 36px}
   #menu .menu-credits summary {padding-block: 7px}
 }
-  .story-caption { position: fixed; z-index: 2; top: 83px; left: 50%; transform: translateX(-50%);
-    width: max-content; max-width: min(33rem, calc(100vw - 32px)); padding: 8px 14px; border-radius: 9px;
-    color: #fff5e3; background: rgba(20,28,44,.87); font: 400 clamp(.94rem, 2vw, 1.13rem)/1.35 Georgia, serif;
-    text-align: center; pointer-events: none; }
-  .story-caption strong { color: #ffd1aa; margin-right: .42em; }
+  .story-caption { position: fixed; z-index: 2; top: 0; left: 0;
+    width: max-content; max-width: min(15rem, 48vw); box-sizing: border-box;
+    padding: 7px 11px; border: 1px solid #dbbd94; border-radius: 12px;
+    color: #34271e; background: #fff3df; box-shadow: 0 2px 7px #18223c35;
+    font: 400 clamp(.82rem, 1.65vw, 1.02rem)/1.27 Georgia, serif;
+    text-align: left; pointer-events: none; }
+  .story-caption::after { content: ''; position: absolute; left: var(--tail-x);
+    top: 100%; transform: translateX(-50%); border-inline: 6px solid transparent;
+    border-top: 8px solid #fff3df; }
+  .story-caption[data-below]::after { top: auto; bottom: 100%; border-top: 0;
+    border-bottom: 8px solid #fff3df; }
+  [data-style="starry"] .story-caption { color: #fcf1df; background: #252e50; border-color: #b5a58b; }
+  [data-style="starry"] .story-caption::after { border-top-color: #252e50; }
+  [data-style="starry"] .story-caption[data-below]::after { border-bottom-color: #252e50; }
+  .story-caption strong { color: #863a41; font-size: .82em; margin-right: .42em; }
+  [data-style="starry"] .story-caption strong { color: #ffc9a1; }
   #story-start, #story-replay { margin-top: 10px; color: inherit; cursor: pointer; }
   #story-start { pointer-events: auto; min-height: 44px; padding: 8px 15px; border: 1px solid currentColor; border-radius: 999px; background: rgba(21,30,49,.5); color: #fff5e3; }
 </style>
@@ -2127,7 +2138,6 @@
   function render() {
     gradeMountain();
     updateSkyNote();
-    updateStoryCaption();
     originY = dist - 4;
     originZ = hgt(0, dist) + GRADE * dist;
     // Follow lateral movement so the skier stays visible across the full lane.
@@ -2172,6 +2182,10 @@
     }
     if (!painted) drawTrail();
     const companionZ = surfaceHeight(companion.x, companion.y);
+    if (storyMode) {
+      const head = project(companion.x, companion.y, companionZ + 1.65, miraSpeechAnchor);
+      updateStoryCaption(head);
+    }
     drawCompanionTracks(companion, companionZ);
     const companionYaw = -Math.atan2(companion.lateral, companion.speed);
     const companionLean = clamp(companion.lateral / 9, -1, 1) * 0.16;
@@ -2208,6 +2222,9 @@
   }
 
   const storyCaption = $('#story-caption');
+  const miraSpeechAnchor = [0, 0, 0];
+  const playerSpeechAnchor = [0, 0, 0];
+  let bubbleSize;
   const finishTitle = $('#ending-title');
   const finishDistance = 980;
   const checkpointDistance = 285;
@@ -2229,19 +2246,44 @@
     canvas.focus();
   }
 
-  function updateStoryCaption() {
+  function updateStoryCaption(anchor) {
     if (!storyMode || state !== 'running' || menu.open || rotate.open) {
       storyCaption.hidden = true;
       activeBeat = null;
       return;
     }
     const beat = storyBeats.find(({ from, to }) => dist >= from && dist < to);
-    if (beat !== activeBeat && beat) {
+    const onScreen = anchor && anchor[0] >= 7 && anchor[0] <= width - 7 &&
+      anchor[1] >= 0 && anchor[1] <= height && (axo || anchor[2] >= NEAR);
+    if (!beat || !onScreen) {
+      storyCaption.hidden = true;
+      return;
+    }
+    storyCaption.hidden = false;
+    if (beat !== activeBeat) {
       const line = typeof beat.line === 'function' ? beat.line() : beat.line;
       $('#story-line').textContent = line;
+      activeBeat = beat;
+      bubbleSize = null;
     }
-    activeBeat = beat;
-    storyCaption.hidden = !beat;
+    if (!bubbleSize || bubbleSize.viewportWidth !== width) {
+      const { width: w, height: h } = storyCaption.getBoundingClientRect();
+      bubbleSize = { w, h, viewportWidth: width };
+    }
+    const { w, h } = bubbleSize;
+    const [headX, headY] = anchor;
+    const device = portraitTouch.matches;
+    const top = 68;
+    const bottom = height - (device ? 130 : 72);
+    const gap = 10;
+    const playerHead = project(px, dist, surfaceHeight(px, dist) + jumpHeight + 1.6, playerSpeechAnchor);
+    const direction = playerHead[0] > headX ? -1 : 1;
+    const left = clamp(headX - w / 2 + direction * Math.min(37, w * 0.24), 8, width - w - 8);
+    const below = headY - gap - h < top && headY + gap + h <= bottom;
+    const y = clamp(below ? headY + gap : headY - gap - h, top, Math.max(top, bottom - h));
+    storyCaption.toggleAttribute('data-below', below);
+    storyCaption.style.transform = `translate(${Math.round(left)}px, ${Math.round(y)}px)`;
+    storyCaption.style.setProperty('--tail-x', `${clamp(headX - left, 8, w - 8)}px`);
   }
 
   function finishStory() {
