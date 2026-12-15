@@ -221,6 +221,13 @@
   #menu .segments span, #menu .switch-control, #menu .menu-actions button {min-height: 36px; height: 36px}
   #menu .menu-credits summary {padding-block: 7px}
 }
+  .story-caption { position: fixed; z-index: 2; top: 83px; left: 50%; transform: translateX(-50%);
+    width: max-content; max-width: min(33rem, calc(100vw - 32px)); padding: 8px 14px; border-radius: 9px;
+    color: #fff5e3; background: rgba(20,28,44,.87); font: 400 clamp(.94rem, 2vw, 1.13rem)/1.35 Georgia, serif;
+    text-align: center; pointer-events: none; }
+  .story-caption strong { color: #ffd1aa; margin-right: .42em; }
+  #story-start, #story-replay { margin-top: 10px; color: inherit; cursor: pointer; }
+  #story-start { pointer-events: auto; min-height: 44px; padding: 8px 15px; border: 1px solid currentColor; border-radius: 999px; background: rgba(21,30,49,.5); color: #fff5e3; }
 </style>
 <body>
 <canvas tabindex="-1" aria-label="Downhill ski slope. Steer with left or right, A or D, or hold either side. Jump with Space or a quick tap."></canvas>
@@ -229,6 +236,7 @@
   <h1>Lente</h1>
   <p class="subtitle">a slow descent · with <span id="composer">Satie</span></p>
   <button id="mobile-start" type="button">Start descent</button>
+  <button id="story-start" type="button">Story · One More Run</button>
   <div class="hint"><span class="key-hint">← → to steer · Space to jump</span><span class="touch-hint">Hold either side to steer · Tap to jump</span></div>
 </section>
 <header class="hud">
@@ -239,10 +247,12 @@
   </div>
   <div class="meter"><span>BEST</span><strong><b id="best">0</b> <small>m</small></strong></div>
 </header>
+<div id="story-caption" class="story-caption" role="status" hidden><strong>Mira</strong><span id="story-line"></span></div>
 <section class="ending" id="ending" aria-labelledby="ending-title" hidden>
   <h2 id="ending-title">the run ends</h2>
   <p id="result"></p>
   <p id="record"></p>
+  <button id="story-replay" type="button" hidden>Replay chapter</button>
   <button id="again" type="button"><span class="key-hint">press space to descend again</span><span class="touch-hint">descend again</span></button>
 </section>
 <div class="touch-controls" id="touch-controls" role="group" aria-label="Ski controls" hidden>
@@ -290,6 +300,12 @@
       <div class="segments" role="radiogroup" aria-labelledby="quality-label">
         <label><input type="radio" name="quality" value="standard"><span>Standard</span></label>
         <label><input type="radio" name="quality" value="qhd"><span>1440p · 120 Hz</span></label>
+      </div>
+    </div>
+    <div class="setting-row"><span id="descent-label">Descent</span>
+      <div class="segments" role="radiogroup" aria-labelledby="descent-label">
+        <label><input type="radio" name="descent" value="chill" checked><span>Chill</span></label>
+        <label><input type="radio" name="descent" value="story"><span>Story</span></label>
       </div>
     </div>
     <label class="setting-row switch">
@@ -1106,7 +1122,7 @@
   }
 
   function updateSkyNote() {
-    if (!factsEnabled || state !== 'running' || menu.open || rotate.open) {
+    if (storyMode || !factsEnabled || state !== 'running' || menu.open || rotate.open) {
       skyNote.hidden = true;
       return;
     }
@@ -1736,7 +1752,9 @@
       c.alongside = false;
       c.nextChange = c.time + 4;
     }
-    const desired = c.alongside ? 0.35 : 5.8 + Math.sin(c.phase * 0.5);
+    const followsPlayer = storyMode && dist >= checkpointDistance && dist < 485;
+    const approachesLodge = storyMode && dist >= finishDistance - 55;
+    const desired = followsPlayer ? -2.5 : approachesLodge ? 0.45 : c.alongside ? 0.35 : 5.8 + Math.sin(c.phase * 0.5);
     const cruise = lerp(11, 22, clamp(c.y / 900, 0, 1));
     const pace = cruise + clamp((desired - lead) * 1.05, -3, 3);
     c.speed += clamp((pace - c.speed) * 3, -4, 4) * dt;
@@ -1987,6 +2005,7 @@
       if (y >= 30) {
         for (let attempt = 0; attempt < 100 && placed.length < count; attempt++) {
           const x = lerp(-LANE, LANE, random());
+          if (storyMode && (y < 75 || Math.abs(x) < 4.0)) continue;
           if (Math.abs(x - gapX) < gapW || placed.some((p) => Math.abs(x - p) < 3.2)) continue;
           placed.push(x);
           const pine = random() < 0.63;
@@ -2108,6 +2127,7 @@
   function render() {
     gradeMountain();
     updateSkyNote();
+    updateStoryCaption();
     originY = dist - 4;
     originZ = hgt(0, dist) + GRADE * dist;
     // Follow lateral movement so the skier stays visible across the full lane.
@@ -2187,21 +2207,92 @@
     ctx.fillRect(0, 0, width, height);
   }
 
-  function reset(nextState) {
+  const storyCaption = $('#story-caption');
+  const finishTitle = $('#ending-title');
+  const finishDistance = 980;
+  const checkpointDistance = 285;
+  const storyBeats = [
+    { from: 8, to: 116, line: 'Last run. My sister used to make me say that three times before she believed me.' },
+    { from: 160, to: 260, line: 'I still take her line through here. Got so used to it, I stopped looking for my own.' },
+    { from: 290, to: 408, line: 'You lead this one? I’ll follow your tracks.' },
+    { from: 505, to: 615, line: () => storyLine ? 'I’ve skied this slope for years. Never taken that side before.' : 'I like how you let the turn come to you.' },
+    { from: 855, to: 960, line: 'I usually ski this one alone. Save me a seat by the window?' }
+  ];
+  let storyMode = false;
+  let activeBeat = null;
+  let storyLine = 0;
+
+  function setStoryMode(active) {
+    storyMode = active;
+    document.documentElement.dataset.descent = active ? 'story' : 'chill';
+    restart();
+    canvas.focus();
+  }
+
+  function updateStoryCaption() {
+    if (!storyMode || state !== 'running' || menu.open || rotate.open) {
+      storyCaption.hidden = true;
+      activeBeat = null;
+      return;
+    }
+    const beat = storyBeats.find(({ from, to }) => dist >= from && dist < to);
+    if (beat !== activeBeat && beat) {
+      const line = typeof beat.line === 'function' ? beat.line() : beat.line;
+      $('#story-line').textContent = line;
+    }
+    activeBeat = beat;
+    storyCaption.hidden = !beat;
+  }
+
+  function finishStory() {
+    state = 'finished';
+    clearSteering();
+    touchControls.hidden = true;
+    finishTitle.textContent = 'One More Run';
+    $('#result').textContent = 'At the lodge turnoff, Mira taps her pole twice against yours.';
+    $('#record').textContent = '';
+    $('#story-replay').hidden = false;
+    $('#again').hidden = true;
+    ending.hidden = false;
+    storage('lente.story.chapterOne', 'complete');
+    $('#story-start').textContent = 'Replay One More Run';
+    updateStoryCaption();
+  }
+
+  function recoverStory() {
+    if (dist < checkpointDistance) {
+      restart();
+      return;
+    }
+    reset('running', checkpointDistance);
+  }
+
+  function reset(nextState, startingDistance = 0) {
     state = nextState;
-    dist = px = vx = crashAge = 0;
+    px = vx = crashAge = 0;
+    dist = startingDistance;
     jumpHeight = jumpVelocity = 0;
-    mountainMinute = START_MINUTE;
+    mountainMinute = START_MINUTE + (storyMode ? 36 + dist * 0.32 : 0);
     resetStarNoteTimer();
-    camZ = hgt(0, 0);
+    camZ = hgt(0, dist);
     props = []; trail = [];
     resetCompanion();
     nextRow = -18; rowNumber = 0; nextMark = TRAIL_STEP;
-    recordTrail(0, 0);
+    companion.y += dist;
+    nextMark = dist + TRAIL_STEP;
+    recordTrail(0, dist);
+    finishTitle.textContent = 'the run ends';
+    $('#story-replay').hidden = true;
+    $('#again').hidden = false;
     ending.hidden = true;
+    storyLine = 0;
+    activeBeat = null;
+    storyCaption.hidden = true;
+    $('input[name="descent"][value="story"]').checked = storyMode;
+    $('input[name="descent"][value="chill"]').checked = !storyMode;
     title.hidden = nextState !== 'ready';
     touchControls.hidden = nextState !== 'running';
-    distanceLabel.textContent = '0';
+    distanceLabel.textContent = String(Math.floor(dist));
     populate();
     dirty = true;
   }
@@ -2214,7 +2305,7 @@
   }
 
   function jump() {
-    if (menu.open || rotate.open || state === 'crashed' || jumpHeight > 0 || jumpVelocity > 0) return;
+    if (menu.open || rotate.open || state === 'crashed' || state === 'finished' || jumpHeight > 0 || jumpVelocity > 0) return;
     start();
     jumpVelocity = JUMP_SPEED;
   }
@@ -2236,7 +2327,7 @@
         dirty = true;
         if (crashAge >= 0.7) {
           $('#result').textContent = `${Math.floor(dist)} m`;
-          $('#record').textContent = `best ${best} m`;
+          $('#record').textContent = storyMode ? 'Mira waits uphill.' : `best ${best} m`;
           ending.hidden = false;
         }
       }
@@ -2263,6 +2354,12 @@
     }
     if (spawnLimit() >= nextRow) populate();
     updateCompanion(dt);
+    if (storyMode && oldDist < 420 && dist >= 420) storyLine = Math.abs(px) > 3 ? Math.sign(px) : 0;
+    if (storyMode && dist >= finishDistance) {
+      finishStory();
+      dirty = true;
+      return;
+    }
     const metres = Math.floor(dist);
     if (distanceLabel.textContent !== String(metres)) distanceLabel.textContent = metres;
     for (const p of props) {
@@ -2275,9 +2372,11 @@
         touchControls.hidden = true;
         clearSteering();
         jumpVelocity = jumpHeight > 0 ? Math.min(jumpVelocity, -3) : 0;
-        best = Math.max(best, metres);
-        storage('lente.best', best);
-        bestLabel.textContent = best;
+        if (!storyMode) {
+          best = Math.max(best, metres);
+          storage('lente.best', best);
+          bestLabel.textContent = best;
+        }
         break;
       }
     }
@@ -2414,6 +2513,7 @@
     $('#continue').textContent = paused ? 'Resume' : 'Back to slope';
     menu.showModal();
     updateSkyNote();
+    updateStoryCaption();
   }
 
   function syncOrientation() {
@@ -2444,7 +2544,10 @@
     storage('lente.quality', value);
     resize();
   }
-  const applyChoice = { style: setStyle, view: setView, track: selectTrack, quality: setQuality };
+  const applyChoice = { style: setStyle, view: setView, track: selectTrack, quality: setQuality, descent: value => {
+    menu.close();
+    setStoryMode(value === 'story');
+  } };
   $('.menu-settings').addEventListener('change', ({ target }) => {
     if (target.type === 'radio' && target.checked) applyChoice[target.name](target.value);
   });
@@ -2463,11 +2566,15 @@
   menu.addEventListener('close', () => {
     if (!rotate.open) canvas.focus();
     updateSkyNote();
+    updateStoryCaption();
     playMusic();
   });
   rotate.addEventListener('cancel', (event) => event.preventDefault());
   landscapeTouch.addEventListener('change', syncOrientation);
-  $('#again').addEventListener('click', restart);
+  $('#again').addEventListener('click', () => storyMode ? recoverStory() : restart());
+  $('#story-start').addEventListener('click', () => setStoryMode(true));
+  $('#story-replay').addEventListener('click', () => setStoryMode(true));
+  if (storage('lente.story.chapterOne') === 'complete') $('#story-start').textContent = 'Replay One More Run';
   $('#mobile-start').addEventListener('click', () => { start(); canvas.focus(); });
   $('#touch-jump').addEventListener('click', jump);
   for (const button of touchControls.querySelectorAll('[data-steer]')) {
@@ -2502,8 +2609,10 @@
         (state === 'crashed' || event.target.tagName !== 'BUTTON' || !event.target.matches(':focus-visible'))) {
       event.preventDefault();
       if (!event.repeat) {
-        if (state === 'crashed') restart();
-        else jump();
+        if (state === 'crashed') {
+          if (storyMode) recoverStory();
+          else restart();
+        } else if (state !== 'finished') jump();
       }
     }
     if (['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(event.code) && event.target.tagName !== 'INPUT') {
