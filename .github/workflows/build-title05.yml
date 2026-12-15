@@ -1,0 +1,28 @@
+name: Build No. 05 title screen
+on:
+  push:
+    branches: [codex-title05-build]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the reference title screen
+        run: |
+          set -eu
+          test "$(git hash-object index.html)" = 2d395adf75aca10d2e803fdd51eed87bcfaacb85
+          python3 .github/build.py
+          test "$(git hash-object index.html)" = c6a167da20bc009b2f07e36c4808e323e0fc169b
+          test "$(git hash-object sw.js)" = 633dfb47e7849033a89c4fe08c2684ea571838e3
+          python3 .github/title-probe.py
+          for mode in desktop phone; do
+            if [ "$mode" = desktop ]; then size=1280,800; suffix=""; else size=390,844; suffix="#story"; fi
+            google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size="$size" --dump-dom "file://$PWD/title-probe.html$suffix" > /tmp/lente-title-dom.html
+            grep -q 'data-smoke="passed"' /tmp/lente-title-dom.html
+          done
+          git rm .github/build.py .github/entry.css .github/title-probe.py .github/workflows/build-title05.yml
+          git add index.html sw.js
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Build verified No. 05 title screen"
+          git push origin HEAD:refs/heads/codex-title05-build

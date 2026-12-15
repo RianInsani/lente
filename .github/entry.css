@@ -1,0 +1,33 @@
+  #title.title-print {
+    position: fixed; inset: 0; z-index: 4; display: grid; align-items: center;
+    padding: max(20px, env(safe-area-inset-top)) clamp(28px, 7vw, 118px) max(20px, env(safe-area-inset-bottom));
+    box-sizing: border-box; overflow: auto; pointer-events: auto; background: #142d52; color: #fff0d3;
+  }
+  .print-picture { position: absolute; inset: 0; pointer-events: none; }
+  #title-art { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 55% 50%; }
+  .print-picture::after { content: ''; position: absolute; inset: 0;
+    background: linear-gradient(90deg, #101f3edb 0%, #13274b6b 34%, transparent 62%); }
+  .print-panel { position: relative; min-width: 0; }
+  .print-content { width: min(100%, 350px); }
+  #title #lente-title { color: inherit; font: italic 400 clamp(5.5rem, 12vw, 11rem)/.93 Baskerville, "Times New Roman", serif;
+    margin: 0 0 clamp(20px, 4vh, 40px); letter-spacing: -.056em; }
+  .print-actions { display: grid; justify-items: start; }
+  #title .print-actions button, #title-settings {
+    display: inline-flex; gap: .7em; align-items: baseline; min-height: 48px; padding: 8px 12px 8px 0;
+    text-align: left; color: inherit; background: transparent; border: 0; border-radius: 0;
+    text-shadow: 0 1px 5px #0c1731; cursor: pointer; }
+  #title .print-actions button strong { font: 400 clamp(1.45rem, 2.6vw, 2.15rem)/1.08 Baskerville, Georgia, serif; }
+  #title .print-actions button span { color: #f2dfbb; text-align: left; font: 400 .88rem/1.2 system-ui, sans-serif; }
+  #title-settings { margin-top: 5px; font: 400 1.06rem/1.2 Baskerville, Georgia, serif; }
+  #title button:hover, #title button:focus-visible { text-decoration: underline; text-underline-offset: 5px; }
+  #title button:focus-visible { outline: 1px solid #fff0d3; outline-offset: 3px; }
+  @media (max-width: 640px) and (orientation: portrait) {
+    #title.title-print { align-items: end; padding-inline: max(24px, env(safe-area-inset-left)); }
+    #title-art { object-position: 68% 48%; }
+    .print-picture::after { background: linear-gradient(0deg, #101f3e 0%, #14294ee8 18%, #13274b4f 46%, transparent 72%); }
+    #title #lente-title { font-size: clamp(4.7rem, 20vw, 7.5rem); margin-bottom: 12px; }
+  }
+  @media (max-height: 450px) and (orientation: landscape) {
+    #title #lente-title { font-size: clamp(3.2rem, 16vh, 5.7rem); margin-bottom: 9px; }
+    #title .print-actions button, #title-settings { min-height: 44px; }
+  }
