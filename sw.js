@@ -1,8 +1,8 @@
 const scope = self.registration.scope;
 const prefix = 'lente:' + scope + ':';
-const cacheName = prefix + '14dc06f0b9bf4d10';
+const cacheName = prefix + 'e617bbd58935822e';
 const gameUrl = new URL('./index.html', scope).href;
-const shell = ['./index.html', './woodblock-title.webp', './manifest.webmanifest', './icon-192.png',
+const shell = ['./index.html', './woodblock-title-4k.webp', './woodblock-title-compact.webp', './manifest.webmanifest', './icon-192.png',
   './icon-512.png', './apple-touch-icon.png'].map(path => new URL(path, scope).href);
 
 self.addEventListener('install', event => {
