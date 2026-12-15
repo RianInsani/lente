@@ -1,0 +1,25 @@
+name: Build skier-safe dialogue placement
+on:
+  push:
+    branches: [codex-clear-dialogue-build]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify dialogue placement
+        run: |
+          set -eu
+          test "$(git hash-object index.html)" = c6a167da20bc009b2f07e36c4808e323e0fc169b
+          python3 .github/build.py
+          test "$(git hash-object index.html)" = fae925dfad1e8de57a041efb316cc6ec456830f4
+          test "$(git hash-object sw.js)" = 53c645c1a08eb06f38c40742c3d14737dabff76e
+          python3 -c "from pathlib import Path; Path('game.js').write_bytes(Path('index.html').read_bytes().split(b'<script>',1)[1].split(b'</script>',1)[0])"
+          node --check game.js
+          node .github/verify.cjs
+          git rm .github/build.py .github/bubble.js .github/bubble.css .github/verify.cjs .github/workflows/build-clear.yml
+          git add index.html sw.js
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Build verified skier-safe dialogue placement"
+          git push origin HEAD:refs/heads/codex-clear-dialogue-build
