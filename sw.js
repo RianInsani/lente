@@ -1,6 +1,6 @@
 const scope = self.registration.scope;
 const prefix = 'lente:' + scope + ':';
-const cacheName = prefix + 'a0eef47276348766';
+const cacheName = prefix + '14dc06f0b9bf4d10';
 const gameUrl = new URL('./index.html', scope).href;
 const shell = ['./index.html', './woodblock-title.webp', './manifest.webmanifest', './icon-192.png',
   './icon-512.png', './apple-touch-icon.png'].map(path => new URL(path, scope).href);
