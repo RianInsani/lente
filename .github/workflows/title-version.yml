@@ -1,0 +1,21 @@
+name: Check title version
+on:
+  push:
+    branches: [build/title-version-100]
+permissions:
+  contents: write
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: |
+          test "$(git hash-object index.html)" = ecfe87957bc04002483dce90a394215a5d26e84b
+          python3 patch.py
+          test "$(git hash-object index.html)" = a662694a1de9cabedd0f0041803dc851e6905b03
+          google-chrome --headless --no-sandbox --disable-dev-shm-usage --dump-dom "file://$PWD/index.html" > /tmp/page
+          grep -q '>v1.00</small>' /tmp/page
+          git rm patch.py .github/workflows/title-version.yml
+          git add index.html
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Verify versioned title'
+          git push
