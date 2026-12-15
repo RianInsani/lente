@@ -1,0 +1,28 @@
+name: Build Lente woodblock title screen
+on:
+  push:
+    branches: [codex-print-build]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and verify the title screen
+        run: |
+          set -eu
+          test "$(git hash-object index.html)" = a970fa0427ba5fb4f33d59a0875c24748b9cb88e
+          python3 .github/build.py
+          test "$(git hash-object index.html)" = 2d395adf75aca10d2e803fdd51eed87bcfaacb85
+          test "$(git hash-object sw.js)" = 4487b37f310df835caea90ae17b3ff948671d8f0
+          python3 .github/title-probe.py
+          for mode in desktop phone; do
+            if [ "$mode" = desktop ]; then size=1280,800; suffix=""; else size=390,844; suffix="#story"; fi
+            google-chrome --headless --no-sandbox --disable-dev-shm-usage --window-size="$size" --dump-dom "file:///tmp/lente-title-probe.html$suffix" > /tmp/lente-title-dom.html
+            grep -q 'data-smoke="passed"' /tmp/lente-title-dom.html
+          done
+          git rm .github/build.py .github/entry.css .github/entry.html .github/artwork.js .github/title-probe.py .github/workflows/build-print.yml
+          git add index.html sw.js
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Build verified Japanese woodblock title screen"
+          git push origin HEAD:refs/heads/codex-print-build
