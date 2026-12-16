@@ -1,11 +1,14 @@
 # Lente
 
-A slow downhill skiing game with two art styles, two cameras, classical piano, and 32 astronomy notes. Open the Pages link on your phone and start a descent.
+A slow downhill skiing game with two art styles, two cameras, classical piano, and 32 astronomy notes.
+
+Current release: **v1.10** (feature and art update over v1.00). Open the Pages link on your phone and start a descent.
 
 - On Android Chrome, open the browser menu and choose **Install app** or **Add to Home screen**.
 - On iPhone Safari, open **Share**, choose **Add to Home Screen**, and enable **Open as Web App** if shown.
 - After the first successful online load and offline cache startup, the installed game can run offline.
-- On desktop, use the arrow keys or A/D to steer, Space to jump, and Esc or P for the menu. On a phone, use the on-screen controls. Rotate to portrait to play.
+- On desktop, steer with the arrow keys or A/D, jump with Space, hold W or Up to tuck and speed up, hold S or Down to slow to a stop, and use Esc or P for the menu. On a phone, use the on-screen controls. Rotate to portrait to play.
+- Pixel and Starry Night both include refined skier art, grounded terrain shadows, crash animation with Mira's directional reaction scene and visual-novel ending, and the shared One More Run story.
 
 ## Publishing
 
